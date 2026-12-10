@@ -1,0 +1,18 @@
+TERRAFORM
+=========
+
+This folder holds the Google Cloud infrastructure code.
+
+Planned contents:
+
+    main.tf       VM, network, firewall rules
+    variables.tf  sizes, regions, names
+    outputs.tf    IP address, endpoints
+
+Rules:
+
+    - Do not create cloud resources by hand.
+    - Run terraform apply from the Makefile: make deploy
+    - The VM runs the same compose file as the laptop stack.
+    - The VM size is e2-medium.
+    - Open ports: 22, 80, 443, 1883, 8883.

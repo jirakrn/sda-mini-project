@@ -1,0 +1,14 @@
+DOCS
+====
+
+This folder holds the project documentation.
+
+Files:
+
+    ARCHITECTURE.md  system design and data flow
+    DEPLOYMENT.md    deployment plan in phases
+    RUBRIC.md        course criteria and their implementation
+    DEVELOPMENT.md   local development rules
+
+All documents are written in ASD-STE100 Simplified Technical
+English style. Keep new documents in the same style.

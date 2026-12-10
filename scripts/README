@@ -1,0 +1,16 @@
+SCRIPTS
+=======
+
+This folder holds the backup and deploy scripts.
+
+Planned contents:
+
+    backup        run pg_dump, send the file to Cloud Storage
+    deploy        prepare the VM after terraform apply
+    snapshot      take a GCE disk snapshot
+
+Rules:
+
+    - Cloud Scheduler starts the backup job.
+    - Test the restore, not only the backup.
+    - Do not put passwords in the repository.

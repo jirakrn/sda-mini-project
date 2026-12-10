@@ -1,0 +1,22 @@
+SIMULATOR
+=========
+
+This folder holds the edge device simulator.
+
+Design:
+
+    - You set the number of devices.
+    - Each device gets one thread or one async task.
+    - Each device sends data at a set time interval.
+    - Local mode uses plain MQTT. Cloud mode uses MQTT over TLS.
+
+Data format (JSON):
+
+    {device, ts, temperature, humidity, battery}
+
+The dashboard and the Pub/Sub pipeline read the same format.
+
+Tools:
+
+    - pixi manages the dependencies of this folder.
+    - The simulator is not managed by mise.

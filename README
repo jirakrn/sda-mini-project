@@ -1,0 +1,26 @@
+SDA HYBRID IoT PLATFORM
+=======================
+
+This is a mini-project for the Software Defined Architecture course.
+
+The platform core is ThingsBoard Community Edition. It runs in Docker
+on a Google Cloud VM. A device simulator runs at the edge, on your
+computer. The simulator sends sensor data to the platform with MQTT.
+
+This repository holds the deployment and integration code:
+
+    terraform/    Google Cloud infrastructure code
+    simulator/    edge device simulator
+    functions/    Cloud Function source code
+    scripts/      backup and deploy scripts
+    docs/         documentation
+    compose.yaml  local ThingsBoard stack
+    Makefile      all commands start here
+
+Read the README file in each folder for details.
+Read the documents in docs/ for the full picture.
+
+STATUS
+------
+
+Phase 0: local Docker Compose stack. See docs/DEPLOYMENT.md.

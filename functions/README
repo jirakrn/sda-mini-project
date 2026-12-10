@@ -1,0 +1,15 @@
+FUNCTIONS
+=========
+
+This folder holds the Cloud Function source code.
+
+The function does three steps:
+
+    1. Read the Pub/Sub topic "telemetry".
+    2. Decode the JSON data from the simulator.
+    3. Send the data to the ThingsBoard REST API.
+
+Note:
+
+    - The native Pub/Sub link needs the paid ThingsBoard edition.
+    - This small function replaces that link. It is about 50 lines.
