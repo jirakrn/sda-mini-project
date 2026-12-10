@@ -1,0 +1,39 @@
+# Local ThingsBoard CE stack (Phase 0).
+# Pinned image tag: do not change unless you upgrade manually.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: thingsboard
+      POSTGRES_USER: postgres
+      # Local dev only. The VM uses a secret, not this default.
+      POSTGRES_PASSWORD: ${TB_PG_PASSWORD:-postgres}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  thingsboard:
+    image: thingsboard/tb-node:4.3.1.9
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_TS_TYPE: sql
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/thingsboard
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${TB_PG_PASSWORD:-postgres}
+    ports:
+      - "9090:8080"   # web UI
+      - "1883:1883"   # MQTT
+      # - "8883:8883" # MQTT TLS — enable in Phase 3 with certs
+    volumes:
+      - tb_data:/data
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  tb_data:

@@ -1,0 +1,72 @@
+# One entry point for all commands. See docs/DEVELOPMENT.md.
+
+.PHONY: deps up down logs ps test test-functional test-load test-stress
+
+deps:
+	pixi install --locked
+
+up:
+	@set -eu; \
+	docker compose up -d --wait postgres; \
+	if [ "$$(docker compose exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]; then \
+		echo "Initializing the ThingsBoard database"; \
+		docker compose run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO=true thingsboard; \
+	fi; \
+	docker compose up -d thingsboard
+
+down:
+	docker compose down
+
+logs:
+	docker compose logs -f thingsboard
+
+ps:
+	docker compose ps
+
+test: up
+	@set -eu; \
+	if [ "$$(docker compose exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]; then \
+		echo "ThingsBoard database schema is missing"; \
+		docker compose logs --tail=50 postgres thingsboard; \
+		exit 1; \
+	fi; \
+	ready=0; \
+	for i in $$(seq 1 90); do \
+		if curl --fail --silent --output /dev/null http://localhost:9090/; then \
+			ready=1; break; \
+		fi; \
+		sleep 2; \
+	done; \
+	if [ "$$ready" -ne 1 ]; then \
+		echo "ThingsBoard web UI did not become ready"; \
+		docker compose logs --tail=50 thingsboard; \
+		exit 1; \
+	fi; \
+	if ! docker compose exec -T thingsboard bash -c 'echo > /dev/tcp/127.0.0.1/1883' 2>/dev/null; then \
+		echo "ThingsBoard MQTT listener is not ready"; \
+		docker compose logs --tail=50 thingsboard; \
+		exit 1; \
+	fi; \
+	api_status=$$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:9090/api/health || true); \
+	if [ "$$api_status" != "200" ] && [ "$$api_status" != "401" ]; then \
+		echo "ThingsBoard REST API health endpoint returned HTTP $$api_status"; \
+		docker compose logs --tail=50 thingsboard; \
+		exit 1; \
+	fi; \
+	echo "ThingsBoard database schema, web UI, MQTT listener, and REST API checks passed"
+
+test-functional: test deps
+	pixi run --locked python -m unittest discover -s tests/functional -v
+
+# Run a short Python-based load smoke test against the local stack.
+test-load: test deps
+	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$${TB_BASE_URL:-http://localhost:9090}" -u 1 -r 1 -t 10s --only-summary
+
+# Run this target only against an approved preproduction environment.
+test-stress: test-functional deps
+	@test "$${ALLOW_STRESS_TEST:-}" = "yes" || { echo "Set ALLOW_STRESS_TEST=yes to confirm approval."; exit 1; }
+	@test "$${TB_BASE_URL:-}" != "" || { echo "Set TB_BASE_URL to the approved preproduction URL."; exit 1; }
+	@case "$$TB_BASE_URL" in *[!A-Za-z0-9._:/-]*) echo "TB_BASE_URL contains invalid characters."; exit 1;; esac
+	@case "$$TB_BASE_URL" in https://*) ;; *) echo "Stress tests require an HTTPS preproduction URL."; exit 1;; esac
+	@case "$$TB_BASE_URL" in *localhost*|*127.0.0.1*|*\[::1\]*) echo "Stress tests cannot target localhost."; exit 1;; esac
+	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$$TB_BASE_URL" -u 20 -r 2 -t 2m --only-summary

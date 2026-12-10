@@ -7,6 +7,7 @@ Files:
 
     ARCHITECTURE.md  system design and data flow
     DEPLOYMENT.md    deployment plan in phases
+    IMPLEMENTATION_PLAN.md  implementation tasks and acceptance checks
     RUBRIC.md        course criteria and their implementation
     DEVELOPMENT.md   local development rules
 

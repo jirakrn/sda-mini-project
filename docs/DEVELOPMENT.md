@@ -5,16 +5,17 @@
 - **The Makefile is the one entry point.**
   All operations go through Make targets.
   Do not build a second system that does the same work.
-- **mise** pins the tool versions only: terraform, gcloud, python or go.
-  Use mise if team members need the same versions.
-  The Makefile stays in charge.
-- **pixi** manages the simulator dependencies.
-  It does not manage infrastructure tasks.
+- **Pixi** manages the Python environment and can also manage dependencies
+  for other languages in one lock file.
+  Keep `pixi.toml` and `pixi.lock` in the repository root.
+- **mise** can pin tools such as Terraform and gcloud.
+  The Makefile stays in charge of project commands.
 
 ## Local stack
 
 ```
-docker compose up -d      # ThingsBoard CE, PostgreSQL, broker
+make up                    # Start the local stack after database setup
+make test                  # Check the local services
 ```
 
 - The default logins are admin@thingsboard.org and tenant@thingsboard.org.
@@ -26,7 +27,7 @@ docker compose up -d      # ThingsBoard CE, PostgreSQL, broker
 
 ## Simulator
 
-- The simulator lives in `simulator/`. Pixi manages its dependencies.
+- The simulator lives in `simulator/`. Use the root Pixi environment for its dependencies.
 - Design: you set the number of devices.
   Each device gets one thread or one async task.
   Each device sends data at a set time interval.
@@ -39,7 +40,7 @@ docker compose up -d      # ThingsBoard CE, PostgreSQL, broker
 
 | Environment | Use | Artifact |
 |---|---|---|
-| Laptop | Development, Phase 0 test | docker compose |
+| Laptop | Development, Phase 0 test | Docker Compose and Pixi |
 | GCE VM | The presentation system | same compose file, Terraform setup |
 | GKE (optional) | Kubernetes version | official ce-k8s scripts |
 

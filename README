@@ -19,8 +19,13 @@ This repository holds the deployment and integration code:
 
 Read the README file in each folder for details.
 Read the documents in docs/ for the full picture.
+Read `tests/README.md` for the test plan and commands.
 
 STATUS
 ------
 
 Phase 0: local Docker Compose stack. See docs/DEPLOYMENT.md.
+
+MEMBERS
+______
+6810110042 นายจิรกร สุขมี (Jirakorn Sukmee)

@@ -2,6 +2,8 @@
 
 ## 1. Overview
 
+The architecture below describes the target design. The current implementation is Phase 0: a local ThingsBoard and PostgreSQL stack. The simulator, cloud pipeline, VM deployment, security edge, and recovery components are planned, not implemented.
+
 This system is a hybrid cloud IoT platform.
 A device simulator at the edge sends sensor data with MQTT.
 The platform runs in Google Cloud.

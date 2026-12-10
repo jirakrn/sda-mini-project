@@ -44,7 +44,7 @@ Read them before you write code.
 ```
 compose.yaml        Local ThingsBoard CE stack
 terraform/          Google Cloud infrastructure code
-simulator/          Edge device simulator (pixi manages its deps)
+simulator/          Edge device simulator (Pixi manages dependencies)
 functions/          Cloud Function source code
 scripts/            Backup and deploy scripts
 Makefile            All commands start here

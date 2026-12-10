@@ -28,7 +28,7 @@ The course gives 15 marks:
 | 19 | Multiusers | IAM identities. Two ThingsBoard user accounts | two-account demo |
 | 20 | IoTs | The simulator acts as a fleet of sensor devices | dashboard |
 | 21 | Other I | Monitoring: ThingsBoard dashboards and alarms | live dashboard |
-| 22 | Other II | Resilience: show a failure and the recovery | Phase 4 or 5 demo |
+| 22 | Other II | Resilience: show a failure and the recovery | Phase 5 or 6 demo |
 
 Result: the project covers 21 of the 22 criteria.
 The only gap is Openstack, which does not fit a Google Cloud project.

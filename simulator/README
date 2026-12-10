@@ -18,5 +18,5 @@ The dashboard and the Pub/Sub pipeline read the same format.
 
 Tools:
 
-    - pixi manages the dependencies of this folder.
-    - The simulator is not managed by mise.
+    - Pixi manages dependencies from the repository root.
+    - The Makefile is the entry point for project commands.

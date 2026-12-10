@@ -4,3 +4,7 @@
 .terraform/
 *.pem
 .env
+.venv/
+.pixi/
+__pycache__/
+*.py[cod]

@@ -1,0 +1,12 @@
+[workspace]
+authors = ["Jirakorn Sukmee"]
+channels = ["conda-forge"]
+name = "sda-hybrid-iot-platform"
+platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
+version = "0.1.0"
+
+[dependencies]
+python = "3.13.*"
+
+[pypi-dependencies]
+locust = "==2.44.4"
