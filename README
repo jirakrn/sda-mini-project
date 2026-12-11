@@ -19,7 +19,42 @@ This repository holds the deployment and integration code:
 
 Read the README file in each folder for details.
 Read the documents in docs/ for the full picture.
+Read `docs/DEVELOPMENT.md` for Pixi setup and local commands.
 Read `tests/README.md` for the test plan and commands.
+
+QUICK START
+-----------
+
+First install Docker and Pixi. Docker runs ThingsBoard. Pixi manages the
+Python version and test tools. Install Docker Desktop or Docker Engine by
+following the instructions for your operating system. Install Pixi with the
+official instructions at https://pixi.sh/latest/installation/.
+
+On Linux or macOS, the Pixi installer is:
+
+    curl -fsSL https://pixi.sh/install.sh | sh
+
+On Windows PowerShell, use:
+
+    powershell -ExecutionPolicy Bypass -c "irm -useb https://pixi.sh/install.ps1 | iex"
+
+Restart the terminal after you install Pixi. Then go to the project folder
+and run:
+
+    make setup             Install the locked Python environment
+    make up                Start the local ThingsBoard stack
+    make test              Check the local services
+    make test-functional   Run the functional checks
+    make down              Stop the local stack
+
+`make setup` installs the environment from `pixi.toml` and `pixi.lock`. It
+does not install Pixi itself or Docker. Make targets that need Python run
+commands with Pixi. You do not need to activate the environment first.
+
+To activate the environment for manual work, run `pixi shell` in the project
+folder. Run `exit` to leave the shell. To run one command without opening a
+shell, use `pixi run --locked COMMAND`, for example `pixi run --locked python
+--version`. See `docs/DEVELOPMENT.md` for more Pixi commands.
 
 STATUS
 ------
@@ -27,5 +62,6 @@ STATUS
 Current implementation: local Docker Compose stack. See docs/DEPLOYMENT.md.
 
 MEMBERS
-______
+------
+
 6810110042 นายจิรกร สุขมี (Jirakorn Sukmee)
