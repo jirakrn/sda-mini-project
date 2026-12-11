@@ -5,22 +5,16 @@ If a later phase fails, the earlier phases still work.
 
 ## Phase 0 — Local test (laptop)
 
-1. Run `make test`. It starts PostgreSQL, initializes a new database if needed, starts ThingsBoard CE, and checks the schema, web UI, REST API health route, and MQTT listener. It does not prove that telemetry reaches storage.
-2. Log in to the web interface. Create a device, start the built-in simulator, and open a dashboard.
-3. Memory note: the full stack needs about 4–6 GB of RAM.
+1. Run `make test-functional`. It checks web and API access on the normal stack. It also starts a temporary stack to check database setup, repeat startup, login, and MQTT telemetry storage.
+2. Run `make test` to check the normal local stack.
+3. Log in to the normal local stack. Open a dashboard and confirm that the demo data appears.
+4. Note: the full stack needs about 4–6 GB of RAM.
    If the laptop is too small, run this phase on a cheap VM instead.
    The compose file is the same.
 
-**Done when:** the dashboard shows live data on the laptop.
+**Done when:** `make test-functional` passes, and you confirm that the dashboard displays demo data.
 
-## Phase 1 — Local telemetry test
-
-1. Send a unique test value to ThingsBoard through MQTT.
-2. Read the value through the ThingsBoard API.
-
-**Done when:** an automated test confirms that the value reaches ThingsBoard storage. This test is not implemented yet.
-
-## Phase 2 — Infrastructure code (Terraform to GCE)
+## Phase 1 — Infrastructure code (Terraform to GCE)
 
 1. Write the Terraform module. It must create:
    - a network and firewall rules (ports 22, 80, 443, 1883, 8883)
@@ -34,7 +28,7 @@ If a later phase fails, the earlier phases still work.
 
 **Done when:** `terraform apply` builds the whole VM from nothing.
 
-## Phase 3 — Serverless pipeline
+## Phase 2 — Serverless pipeline
 
 1. Create the Pub/Sub topic `telemetry`.
    The simulator sends data to this topic.
@@ -46,7 +40,7 @@ If a later phase fails, the earlier phases still work.
 
 **Done when:** data from the laptop simulator appears in the cloud dashboard.
 
-## Phase 4 — Edge, domain, security
+## Phase 3 — Edge, domain, security
 
 1. Put an nginx proxy in front of ThingsBoard.
    Add Google Cloud Load Balancing if you have a second instance.
@@ -58,7 +52,7 @@ If a later phase fails, the earlier phases still work.
 
 **Done when:** the platform works at `https://<your-domain>` with a valid TLS certificate.
 
-## Phase 5 — Recovery
+## Phase 4 — Recovery
 
 1. Backup: run `pg_dump`. Send the file to Cloud Storage.
    Cloud Scheduler starts this job. Test the restore.
@@ -69,9 +63,9 @@ If a later phase fails, the earlier phases still work.
 
 **Done when:** you have a recovery procedure that you practiced.
 
-## Phase 6 — Kubernetes (optional)
+## Phase 5 — Kubernetes (optional)
 
-Do this phase only when Phases 0–5 work.
+Do this phase only when Phases 0–4 work.
 
 1. Local: run a `kind` cluster that copies the target design.
 2. Cloud: use GKE with the official `thingsboard/thingsboard-ce-k8s` scripts.
@@ -86,7 +80,7 @@ The Makefile is the one place for implemented project commands:
 make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services
-make test-functional   Run API checks against the local stack
+make test-functional   Check the local stack and run functional tests
 make test-load         Run a short HTTP smoke test
 make test-stress       Run an approved preproduction load test
 make logs              Follow ThingsBoard logs

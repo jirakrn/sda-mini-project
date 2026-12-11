@@ -4,44 +4,34 @@
 
 Build the platform in small phases. Keep the local Docker Compose stack working at every phase. The Makefile is the entry point for project commands.
 
-A test gives evidence about the checks that it runs. It does not prove that the whole system has no defects. This plan uses a fast local check first, then an end-to-end data check before cloud deployment.
+A test gives evidence about the checks that it runs. It does not prove that the whole system has no defects. Test the complete local data path before cloud deployment.
 
 ## Phase 0 — Reproducible local stack
 
-**Scope:** Run ThingsBoard CE and PostgreSQL with Docker Compose. Initialize a new database without manual commands. Check the database schema, web UI, REST API health endpoint, and MQTT listener with `make test`.
+**Scope:** Run ThingsBoard CE and PostgreSQL with Docker Compose. Initialize a new database without manual commands. Verify database initialization, repeat startup, admin login, MQTT telemetry publish, and API read-back with `make test-functional`.
 
 **Tasks:**
 
 - `make up` waits for PostgreSQL to become healthy.
 - If the ThingsBoard schema is missing, `make up` runs the ThingsBoard installer once. It loads the built-in demo data for local exploration.
 - `make up` starts ThingsBoard after database setup.
-- `make test` checks the schema, web UI, REST API health endpoint, and MQTT listener. It prints recent logs when a check fails.
-- Keep existing named volumes. Do not delete user data during startup or tests.
+- `make test` checks the schema, web UI, REST API health endpoint, and MQTT listener for the normal local stack.
+- `make test-functional` checks the normal local stack. It then starts a separate Compose project with new volumes. The test creates a device there, publishes a unique MQTT value, and reads it through the REST API.
+- The test removes its own temporary containers and volumes. It does not remove or reset the normal local volumes.
 - Keep deployment and development docs accurate for implemented services and Make targets.
 
 **Acceptance:**
 
-- A new Compose volume starts from `make test` without manual SQL or installer commands.
+- A new Compose volume initializes the schema and reaches the ThingsBoard API without manual SQL or installer commands.
 - A second `make up` does not run the installer again.
-- `make test` passes twice on an initialized stack and returns a non-zero status when a required service is unavailable.
+- The test starts a separate stack, initializes its database, and does not run the installer again on repeat startup.
+- The test publishes unique device telemetry through MQTT and reads the same value from ThingsBoard.
+- The test removes only its temporary stack. It keeps the normal local stack and its data.
 - `docker compose config --quiet` passes.
 
-**Not covered:** The current test checks that MQTT accepts a TCP connection. It does not publish telemetry or check that ThingsBoard stores it. Add the data-path test before claiming Phase 0 is complete.
+**Not covered:** The test checks one device and one telemetry key in a temporary local stack. It does not test multiple devices, a sustained message rate, or cloud services. The automated test does not check the dashboard visually.
 
-## Phase 1 — Local telemetry test
-
-**Scope:** Prove that device data reaches ThingsBoard and can be read back.
-
-**Tasks:**
-
-- Add a repeatable test that sends a unique telemetry sample through MQTT using a demo device or a test device created by the test.
-- Query the ThingsBoard API for the same device and key. Verify that the sent value appears.
-- Keep test data and device names distinct from user data. Document how to clean test data if cleanup is needed.
-- Make the test run through a Make target. Do not require a browser or manual dashboard steps.
-
-**Acceptance:** The automated test sends and reads back telemetry. A dashboard check remains a useful visual demonstration, not the only evidence.
-
-## Phase 2 — Terraform and VM
+## Phase 1 — Terraform and VM
 
 **Scope:** Create the Google Cloud VM and network with Terraform. Deploy the already tested Compose stack.
 
@@ -54,7 +44,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Acceptance:** Terraform creates the VM from an empty project setup, and the deployment starts ThingsBoard without manual configuration.
 
-## Phase 3 — Pub/Sub pipeline
+## Phase 2 — Pub/Sub pipeline
 
 **Scope:** Send simulator messages through Google Cloud Pub/Sub to ThingsBoard.
 
@@ -67,7 +57,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Acceptance:** A simulator message appears in the cloud ThingsBoard device history. Invalid input does not become telemetry.
 
-## Phase 4 — Domain and access security
+## Phase 3 — Domain and access security
 
 **Scope:** Provide secure user and device access.
 
@@ -80,7 +70,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Acceptance:** Web and device traffic use the required TLS connections. Tests confirm that each account has only its intended access.
 
-## Phase 5 — Backup and recovery
+## Phase 4 — Backup and recovery
 
 **Scope:** Recover platform data after a failure.
 
@@ -93,9 +83,9 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Acceptance:** A tested restore recovers ThingsBoard data. The recovery procedure is documented and repeatable.
 
-## Phase 6 — Optional Kubernetes
+## Phase 5 — Optional Kubernetes
 
-Start this phase only after Phases 0–5 pass.
+Start this phase only after Phases 0–4 pass.
 
 **Scope:** Demonstrate the Kubernetes design with `kind` locally or GKE in the cloud.
 

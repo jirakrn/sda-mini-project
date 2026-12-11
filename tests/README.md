@@ -54,7 +54,7 @@ The host environment is the local Docker Compose stack on a developer computer. 
 
 Run `make test` after a local change. This target checks the database schema, web UI, MQTT listener, and REST API endpoint. It is a service smoke check. It does not verify telemetry storage.
 
-Run `make test-functional` for the Python functional tests. They use the Python standard library. They check the web UI, the REST health route, and admin login. The login test reads `TB_ADMIN_USER` and `TB_ADMIN_PASSWORD` when the defaults do not apply. It fails if login is rejected; it does not skip the check.
+Run `make test-functional` for functional checks. It checks web and API access on the normal stack. It also starts a temporary Compose stack to check database initialization, repeat startup, login, and MQTT telemetry storage. The test removes only its own containers and volumes. Set `TB_ADMIN_USER` and `TB_ADMIN_PASSWORD` and `TB_TENANT_USER` and `TB_TENANT_PASSWORD` when the defaults do not apply. Open a dashboard on the normal stack and check the demo data manually.
 
 Run `make test-load` for a small HTTP performance smoke test. It uses one Locust user for ten seconds. By default, it tests the local stack. Set `TB_BASE_URL` to test another approved host. It checks the web page and the protected REST health endpoint. The REST endpoint may return HTTP 401. That status confirms that the API route responds, but it does not confirm authentication.
 
@@ -88,7 +88,7 @@ make test-functional
 make test-load
 ```
 
-The tests use Python. Functional tests use the standard library `unittest` module. Load tests use Locust.
+The tests use Python. Functional tests use the `unittest` module, the standard library HTTP client, and Paho MQTT client. Load tests use Locust.
 
 Pixi manages the Python environment for the simulator and tests. Add shared dependencies to the root `pixi.toml`. The lock file pins package versions and supports the listed platforms.
 
@@ -108,7 +108,7 @@ Do not use the example URL. Replace it with the approved preproduction URL. The 
 - State the starting condition, input, expected result, and pass condition.
 - Use a unique test value when a test checks stored telemetry.
 - Check the result through an API or database query. Do not rely on a successful publish alone.
-- Keep test data separate from user data. Do not delete persistent volumes to prepare a test.
+- Use unique device names and telemetry keys. The temporary stack test removes only its own volumes. Do not delete persistent local volumes to prepare a test.
 - Set a timeout. A test must not wait forever.
 - Make failure output show the failed check and useful service logs.
 - Use fixed image versions. Record tool versions in the test result.
@@ -142,7 +142,6 @@ Do not report “all tests pass” when only a smoke check ran. Name the checks 
 
 The following tests are not implemented yet:
 
-- MQTT telemetry publish and read-back through the ThingsBoard API. Add an MQTT client library to the root Pixi environment when this test is implemented.
 - Performance load profiles for a measured normal load and long soak duration.
 - Simulator component tests and invalid-message tests.
 - Cloud Function unit tests and Pub/Sub integration tests.

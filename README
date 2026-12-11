@@ -24,7 +24,7 @@ Read `tests/README.md` for the test plan and commands.
 STATUS
 ------
 
-Phase 0: local Docker Compose stack. See docs/DEPLOYMENT.md.
+Current implementation: local Docker Compose stack. See docs/DEPLOYMENT.md.
 
 MEMBERS
 ______

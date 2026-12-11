@@ -56,14 +56,15 @@ test: up
 	echo "ThingsBoard database schema, web UI, MQTT listener, and REST API checks passed"
 
 test-functional: test deps
-	pixi run --locked python -m unittest discover -s tests/functional -v
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
 
 # Run a short Python-based load smoke test against the local stack.
 test-load: test deps
 	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$${TB_BASE_URL:-http://localhost:9090}" -u 1 -r 1 -t 10s --only-summary
 
 # Run this target only against an approved preproduction environment.
-test-stress: test-functional deps
+test-stress: test-functional
 	@test "$${ALLOW_STRESS_TEST:-}" = "yes" || { echo "Set ALLOW_STRESS_TEST=yes to confirm approval."; exit 1; }
 	@test "$${TB_BASE_URL:-}" != "" || { echo "Set TB_BASE_URL to the approved preproduction URL."; exit 1; }
 	@case "$$TB_BASE_URL" in *[!A-Za-z0-9._:/-]*) echo "TB_BASE_URL contains invalid characters."; exit 1;; esac

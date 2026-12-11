@@ -16,11 +16,13 @@
 ```
 make up                    # Start the local stack after database setup
 make test                  # Check the local services
+make test-functional       # Check the stack and run functional tests
 ```
 
-- The default logins are admin@thingsboard.org and tenant@thingsboard.org.
+- The default logins are sysadmin@thingsboard.org and tenant@thingsboard.org.
   Change these passwords at the first login.
   Do not put passwords in the repository.
+- `make test-functional` checks the normal local services. It also starts a temporary stack for fresh database and telemetry tests. The test removes only its own containers and volumes.
 - Memory: the full stack needs about 4–6 GB of RAM.
   For development only, you can use the single-node version with the
   embedded database. The production system uses PostgreSQL.
@@ -40,7 +42,7 @@ make test                  # Check the local services
 
 | Environment | Use | Artifact |
 |---|---|---|
-| Laptop | Development, Phase 0 test | Docker Compose and Pixi |
+| Laptop | Local development and tests | Docker Compose and Pixi |
 | GCE VM | The presentation system | same compose file, Terraform setup |
 | GKE (optional) | Kubernetes version | official ce-k8s scripts |
 
