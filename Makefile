@@ -1,6 +1,8 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: deps up down logs ps test test-functional test-load test-stress
+.PHONY: setup deps up down logs ps test test-functional test-load test-stress
+
+setup: deps
 
 deps:
 	pixi install --locked

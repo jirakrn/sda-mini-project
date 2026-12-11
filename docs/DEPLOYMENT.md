@@ -77,6 +77,7 @@ Do this phase only when Phases 0–4 work.
 The Makefile is the one place for implemented project commands:
 
 ```
+make setup             Install the locked Python environment
 make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services

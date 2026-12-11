@@ -8,9 +8,12 @@ Read them before you write code.
 - This is a Software Defined Architecture (SDA) mini-project.
 - The platform core is ThingsBoard CE. Do not change the ThingsBoard core.
 - All custom work goes in our own files: Terraform, the simulator,
-  the Cloud Function, and the scripts.
+  the Cloud Function, scripts, tests, and project configuration.
 - Read `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, and
   `docs/DEVELOPMENT.md` before you plan a change.
+- Install Docker and Pixi by following the setup instructions in `README`.
+  `make setup` installs the locked Pixi environment. It does not install
+  Docker or Pixi.
 
 ## Language style
 
@@ -30,10 +33,15 @@ Read them before you write code.
 1. Finish one phase before you start the next phase.
    See `docs/DEPLOYMENT.md`.
 2. Every change must keep the local Docker Compose stack working.
-3. The Makefile is the one entry point. Add new commands as Make targets.
+3. Use the Makefile as the entry point for project tasks. Add new project
+   commands as Make targets. Use Pixi commands only for environment setup
+   and manual work in the Python environment, as described in
+   `docs/DEVELOPMENT.md`.
 4. Do not create cloud resources by hand. Use Terraform or scripts.
-5. Do not put passwords in the repository.
-   Use environment variables or Secret Manager.
+5. Do not put production or personal passwords in the repository. The
+   default password in `compose.yaml` is for local development only. Do not
+   reuse it in a cloud or shared environment. Use environment variables or
+   Secret Manager for other passwords.
 6. One commit per logical change. Tag the presentation-ready state.
 7. Do not add a dependency for a small feature. Check the installed
    tools first.
@@ -43,10 +51,14 @@ Read them before you write code.
 
 ```
 compose.yaml        Local ThingsBoard CE stack
-terraform/          Google Cloud infrastructure code
-simulator/          Edge device simulator (Pixi manages dependencies)
-functions/          Cloud Function source code
-scripts/            Backup and deploy scripts
-Makefile            All commands start here
-docs/               Documentation (STE style)
+terraform/           Google Cloud infrastructure code
+simulator/           Edge device simulator (Pixi manages dependencies)
+functions/           Cloud Function source code
+scripts/             Backup and deploy scripts
+tests/               Functional and load tests
+pixi.toml            Python environment and dependencies
+pixi.lock            Locked dependency versions
+Makefile             Project command entry point
+README               Project overview and quick start
+docs/                Documentation (STE style)
 ```

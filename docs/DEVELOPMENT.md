@@ -11,6 +11,61 @@
 - **mise** can pin tools such as Terraform and gcloud.
   The Makefile stays in charge of project commands.
 
+## Install tools and set up Pixi
+
+Install Docker by following the instructions for your operating system.
+Docker runs ThingsBoard and PostgreSQL. Install Pixi by following the
+[official installation guide](https://pixi.sh/latest/installation/).
+
+On Linux or macOS, you can use:
+
+```
+curl -fsSL https://pixi.sh/install.sh | sh
+```
+
+On Windows PowerShell, you can use:
+
+```
+powershell -ExecutionPolicy Bypass -c "irm -useb https://pixi.sh/install.ps1 | iex"
+```
+
+Restart your terminal after you install Pixi. Check that the command works:
+
+```
+pixi --version
+```
+
+From the project root, run `make setup`. This target installs the locked
+Python environment. Pixi installs the Python version and tools from
+`pixi.toml`. The lock file, `pixi.lock`, records the exact package versions.
+`make setup` does not install Docker or Pixi itself.
+
+The normal project commands use `pixi run --locked`. You do not need to
+activate the environment to run Make targets. For example:
+
+```
+make test-functional
+```
+
+To run a Python command in the environment without a long-lived shell, use:
+
+```
+pixi run --locked python --version
+pixi run --locked python -m unittest discover -s tests/functional -v
+```
+
+To open an activated shell, run `pixi shell` from the project root. Run
+`python --version` or another command there. Run `exit` to leave the shell.
+
+For Bash or Zsh, you can also activate the environment in the current shell:
+
+```
+eval "$(pixi shell-hook --shell bash)"
+```
+
+Use `--shell zsh` for Zsh. Run `deactivate` to leave the activated environment.
+The shell hook needs Bash or Zsh syntax. Do not use it in a different shell.
+
 ## Local stack
 
 ```
@@ -18,6 +73,10 @@ make up                    # Start the local stack after database setup
 make test                  # Check the local services
 make test-functional       # Check the stack and run functional tests
 ```
+
+`make setup` and `make deps` install the Pixi environment. Test targets also
+run Pixi with `--locked`. Use `pixi shell` or `pixi run --locked` for manual
+Python commands.
 
 - The default logins are sysadmin@thingsboard.org and tenant@thingsboard.org.
   Change these passwords at the first login.
