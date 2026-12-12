@@ -1,6 +1,10 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test test-functional test-load test-stress
+.PHONY: setup deps up down logs ps test test-functional test-load test-stress \
+	tf-init tf-validate plan apply deploy deploy-vm destroy
+
+LOAD_DEMO ?= true
+TF_DIR := terraform
 
 setup: deps
 
@@ -12,7 +16,7 @@ up:
 	docker compose up -d --wait postgres; \
 	if [ "$$(docker compose exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]; then \
 		echo "Initializing the ThingsBoard database"; \
-		docker compose run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO=true thingsboard; \
+		docker compose run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO=$(LOAD_DEMO) thingsboard; \
 	fi; \
 	docker compose up -d thingsboard
 
@@ -73,3 +77,25 @@ test-stress: test-functional
 	@case "$$TB_BASE_URL" in https://*) ;; *) echo "Stress tests require an HTTPS preproduction URL."; exit 1;; esac
 	@case "$$TB_BASE_URL" in *localhost*|*127.0.0.1*|*\[::1\]*) echo "Stress tests cannot target localhost."; exit 1;; esac
 	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$$TB_BASE_URL" -u 20 -r 2 -t 2m --only-summary
+
+tf-init:
+	terraform -chdir=$(TF_DIR) init
+
+tf-validate:
+	terraform -chdir=$(TF_DIR) fmt -check -recursive
+	terraform -chdir=$(TF_DIR) validate
+
+plan:
+	terraform -chdir=$(TF_DIR) plan
+
+apply:
+	terraform -chdir=$(TF_DIR) apply
+
+deploy: apply
+	./scripts/deploy
+
+deploy-vm:
+	./scripts/deploy
+
+destroy:
+	terraform -chdir=$(TF_DIR) destroy

@@ -87,6 +87,13 @@ make test-stress       Run an approved preproduction load test
 make logs              Follow ThingsBoard logs
 make ps                Show Compose service status
 make down              Stop containers and networks
+make tf-init           Initialize Terraform providers
+make tf-validate       Check Terraform formatting and syntax
+make plan              Preview Google Cloud Terraform changes
+make apply             Create or update Google Cloud VM resources
+make deploy            Apply Terraform and deploy ThingsBoard to the VM
+make deploy-vm         Deploy or update ThingsBoard on the existing VM
+make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The Terraform deployment, backup, snapshot, and simulator targets are not implemented yet. Add them in the phase that needs them.
+The backup, snapshot, and simulator targets are not implemented yet. Add them in the phase that needs them.

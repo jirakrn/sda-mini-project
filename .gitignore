@@ -1,6 +1,9 @@
 # Terraform state and secrets
 *.tfstate
 *.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
 .terraform/
 *.pem
 .env
