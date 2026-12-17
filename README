@@ -59,7 +59,11 @@ shell, use `pixi run --locked COMMAND`, for example `pixi run --locked python
 STATUS
 ------
 
-Current implementation: local Docker Compose stack. See docs/DEPLOYMENT.md.
+Implemented: local Docker Compose stack and Terraform deployment to a Google
+Cloud VM. The Phase 1 VM was deployed and tested, then removed to stop ongoing
+VM costs. No cloud VM is running now. The current service uses HTTP and plain
+MQTT; do not use it for production or sensitive data. See docs/DEPLOYMENT.md
+and terraform/README for deployment steps.
 
 MEMBERS
 ------

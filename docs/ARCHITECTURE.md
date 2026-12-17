@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The architecture below describes the target design. The current implementation is a local ThingsBoard and PostgreSQL stack. Tests check the web interface, REST API, and MQTT telemetry data path on a temporary stack. The simulator, cloud pipeline, VM deployment, security edge, and recovery components are planned, not implemented.
+The architecture below describes the target design. The repository implements the local ThingsBoard and PostgreSQL stack and Terraform deployment to a Google Cloud VM. The Phase 1 VM was deployed and tested, then removed with `make destroy`. No cloud VM is running now. Tests check the local web interface, REST API, and MQTT telemetry data path. The simulator, cloud pipeline, TLS endpoint, and recovery components are planned, not implemented.
 
 This system is a hybrid cloud IoT platform.
 A device simulator at the edge sends sensor data with MQTT.

@@ -59,14 +59,32 @@ gcloud auth application-default login
 ```
 
 Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars` and
-set `project_id`. The project ID is an identifier, not a password. Do not put
-access tokens or credential files in `.env` or Git. Then run `make tf-init`,
-`make tf-validate`, and `make plan`. Review the plan before `make deploy`.
-The VM clones the current Git branch, so commit and push the code you want it
-to run before deployment. The deployment script installs Google Cloud CLI on
-the VM before it reads the database password from Secret Manager. Run
-`make destroy` after the test to remove billable resources. Keep Terraform
-state until destroy completes.
+set `project_id`. To grant an operator access to connect to the VM, add their
+Google account as an entry in `ssh_admin_members`. The project ID is an
+identifier, not a password. Do not put access tokens or credential files in
+`.env` or Git. Then run `make tf-init`, `make tf-validate`, and `make plan`.
+Review every planned create, change, and destroy action before you continue.
+The deployment needs a committed and pushed branch because the VM clones that
+branch. Check `git status` before you run `make deploy`.
+
+`make deploy` applies the Terraform plan and then runs the deployment script.
+The script connects through Google Cloud Identity-Aware Proxy (IAP), installs
+the VM tools, reads the database password from Secret Manager, starts the
+Compose stack, and checks the web and MQTT listeners. The operator needs
+gcloud authentication and the IAM permissions required by the plan and IAP.
+The Google Cloud project must have billing enabled. Google Cloud can charge
+for resources while they exist.
+
+The deploy command asks Terraform for approval. In a non-interactive shell,
+Terraform cannot read the approval prompt and can exit with `error asking for
+approval: EOF`. An operator can run `TF_CLI_ARGS_apply=-auto-approve make
+deploy` only after reviewing the plan and choosing to skip Terraform's
+confirmation prompt. This does not bypass IAM or other safety checks.
+
+After the test, run `make destroy` and confirm the Terraform output reports
+that resources were destroyed. Keep Terraform state until destroy completes.
+Check the Google Cloud Console or billing report for any remaining resources
+or charges. Billing data can take time to update.
 
 To run a Python command in the environment without a long-lived shell, use:
 

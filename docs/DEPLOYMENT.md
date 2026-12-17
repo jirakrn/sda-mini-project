@@ -14,19 +14,30 @@ If a later phase fails, the earlier phases still work.
 
 **Done when:** `make test-functional` passes, and you confirm that the dashboard displays demo data.
 
-## Phase 1 — Infrastructure code (Terraform to GCE)
+## Phase 1 — Terraform and VM deployment
 
-1. Write the Terraform module. It must create:
-   - a network and firewall rules (ports 22, 80, 443, 1883, 8883)
-   - a Compute Engine VM (size e2-medium)
-   - a static IP address
-   - a service account
-2. The VM pulls the repository and runs the deployment target that this phase adds.
-3. Budget note: a VM that runs all day uses the free credit
-   in about 2–3 months. Take a snapshot and stop the VM
-   between presentation runs.
+**Status:** Implemented and tested. The VM and related resources were removed
+with `make destroy` after the deployment test. No Phase 1 cloud resources are
+running now.
 
-**Done when:** `terraform apply` builds the whole VM from nothing.
+Terraform creates a VPC, firewall rules, a static IP address, a service
+account, a Secret Manager password, and an e2-medium Compute Engine VM. The VM
+installs Docker, clones the selected Git branch, initializes ThingsBoard, and
+starts the local Compose services.
+
+To deploy, follow `terraform/README` and `docs/DEVELOPMENT.md`. Review
+`make plan` before you run `make deploy`. The default firewall access allows
+web and MQTT traffic only from your current public IPv4 address. The optional
+`ACCESS_MODE=presentation` setting makes the web port public. It does not make
+MQTT public.
+
+The deployment test created and started the VM, verified the web UI and MQTT
+listener, and then removed the Terraform-managed resources with `make destroy`.
+It did not test HTTPS, MQTT over TLS, backup, restore, or the simulator data
+path. The service used HTTP and MQTT without TLS.
+
+**Done when:** Terraform creates the infrastructure, the deployment checks
+pass, and `make destroy` removes the test resources.
 
 ## Phase 2 — Serverless pipeline
 
@@ -93,9 +104,9 @@ make configure-access  Set firewall access to your current IP
 make plan              Preview restricted Google Cloud changes
 make apply             Apply restricted firewall changes
 make deploy            Apply changes and deploy ThingsBoard
-make deploy ACCESS_MODE=presentation  Allow public web access for a demo
+ACCESS_MODE=presentation make deploy  Allow public web access for a demo
 make deploy-vm         Apply access settings and update ThingsBoard
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The backup, snapshot, and simulator targets are not implemented yet. Add them in the phase that needs them.
+The simulator, cloud pipeline, TLS endpoint, backup, and recovery targets are not implemented yet. Add them in the phase that needs them.

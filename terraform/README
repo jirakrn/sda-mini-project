@@ -19,18 +19,25 @@ Cloud deployment:
        gcloud config set project YOUR_PROJECT_ID
        gcloud auth application-default login
     3. Copy terraform/terraform.tfvars.example to terraform/terraform.tfvars.
-       Set project_id to your Google Cloud project ID.
+       Set project_id to your Google Cloud project ID. Add your Google account
+       to ssh_admin_members if you need IAP SSH access.
     4. Commit and push the code you want the VM to deploy. The VM clones the
        current Git branch; it cannot use uncommitted local changes.
     5. Run these commands from the project root:
        make tf-init
        make tf-validate
        make plan
-    6. Review the plan and estimated cost. Then deploy:
+    6. Review every create, change, and destroy action in the plan.
+       Check the expected cost in the Google Cloud cost calculator.
+       Deploy only when you approve the plan:
        make deploy
+
+       In a non-interactive shell, after you review and approve the plan, use:
+       TF_CLI_ARGS_apply=-auto-approve make deploy
     7. When the test is complete, remove the resources:
        make destroy
-       Keep the Terraform state until destroy completes.
+       Keep the Terraform state until destroy completes. Check the Google Cloud
+       Console or billing report for remaining resources and charges.
 
     By default, the web and MQTT ports are limited to the current public IPv4
     address. For a public-web presentation, use ACCESS_MODE=presentation.
@@ -38,6 +45,8 @@ Cloud deployment:
     current address. The access script needs internet access to look up your
     current public IPv4 address. The deployment script installs Google Cloud
     CLI on the VM before it reads the database password from Secret Manager.
+    The web UI uses HTTP, not HTTPS. MQTT uses plain MQTT on port 1883. Do not
+    use this deployment for production or send sensitive data.
 
 Rules:
 

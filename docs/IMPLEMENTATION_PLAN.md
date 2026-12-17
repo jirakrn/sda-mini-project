@@ -33,16 +33,23 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 1 — Terraform and VM
 
+**Status:** Implemented and tested. `make destroy` removed the Phase 1 test resources.
+
 **Scope:** Create the Google Cloud VM and network with Terraform. Deploy the already tested Compose stack.
 
-**Tasks:**
+**Implemented:**
 
-- Add Terraform for the network, firewall, VM, static IP, and least-privilege service account.
-- Keep secrets out of source control. Read them from environment variables or Secret Manager.
-- Add Make targets for plan, apply, and deploy. Do not add cloud resources by hand.
-- Test the deployment from a clean VM.
+- Terraform creates the network, firewall, VM, static IP, service account, and database secret.
+- Make targets configure access, validate Terraform, preview and apply changes, deploy the stack, and destroy managed resources.
+- The deployment script installs the VM tools, reads the database password from Secret Manager, starts the stack, and checks the web UI and MQTT listener.
+- The stack deployed successfully to a clean VM. The web UI returned HTTP 200 after the firewall allowed the operator's current IP.
+- `make destroy` removed 20 Terraform-managed resources. Checks after destroy found no Compute Engine instances, reserved addresses, disks, or running operations in the project.
 
-**Acceptance:** Terraform creates the VM from an empty project setup, and the deployment starts ThingsBoard without manual configuration.
+**Not tested:** HTTPS, MQTT over TLS, load, backup, restore, or the simulator-to-cloud data path. The deployed endpoints used HTTP and plain MQTT.
+
+**Acceptance:** Terraform creates the VM from an empty project setup, and the deployment starts ThingsBoard without manual configuration. **Met** for the tested Google Cloud project. The deployed test resources were then destroyed.
+
+**Phase 1 handoff:** To repeat this test, use the cloud setup and deployment steps in `docs/DEVELOPMENT.md` and `terraform/README`. Review `make plan` before `make deploy`. Remove resources with `make destroy` when the test ends. Keep local Terraform state until destroy completes. The current project-specific `terraform/terraform.tfvars` is local and ignored by Git; other operators must create their own file.
 
 ## Phase 2 — Pub/Sub pipeline
 

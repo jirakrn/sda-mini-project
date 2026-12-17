@@ -47,8 +47,8 @@ if [[ -n "${REPO_URL:-}" ]]; then
   RESOLVED_REPO_URL="$REPO_URL"
 else
   ORIGIN_URL="$(git -C "$ROOT_DIR" remote get-url origin)"
-  if [[ "$ORIGIN_URL" =~ ^git@github\.com:(.+)$ ]]; then
-    RESOLVED_REPO_URL="https://github.com/${BASH_REMATCH[1]}"
+  if [[ "$ORIGIN_URL" =~ ^git@github\.com(-[^:]+)?:([^[:space:]]+)$ ]]; then
+    RESOLVED_REPO_URL="https://github.com/${BASH_REMATCH[2]}"
   else
     RESOLVED_REPO_URL="$ORIGIN_URL"
   fi
