@@ -89,10 +89,12 @@ make ps                Show Compose service status
 make down              Stop containers and networks
 make tf-init           Initialize Terraform providers
 make tf-validate       Check Terraform formatting and syntax
-make plan              Preview Google Cloud Terraform changes
-make apply             Create or update Google Cloud VM resources
-make deploy            Apply Terraform and deploy ThingsBoard to the VM
-make deploy-vm         Deploy or update ThingsBoard on the existing VM
+make configure-access  Set firewall access to your current IP
+make plan              Preview restricted Google Cloud changes
+make apply             Apply restricted firewall changes
+make deploy            Apply changes and deploy ThingsBoard
+make deploy ACCESS_MODE=presentation  Allow public web access for a demo
+make deploy-vm         Apply access settings and update ThingsBoard
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 

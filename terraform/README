@@ -11,17 +11,33 @@ Files:
     outputs.tf               IP address, secret ID, and connection endpoints
     terraform.tfvars.example Example local variable file (do not commit terraform.tfvars)
 
-Setup:
+Cloud deployment:
 
-    1. Authenticate gcloud for Terraform:
+    1. Install gcloud and Pixi. Run make setup from the project root.
+    2. Sign in to gcloud and set the project:
+       gcloud auth login
+       gcloud config set project YOUR_PROJECT_ID
        gcloud auth application-default login
-    2. Copy terraform/terraform.tfvars.example to terraform/terraform.tfvars.
-    3. Set project_id in terraform/terraform.tfvars.
-    4. Run Make targets from the project root:
+    3. Copy terraform/terraform.tfvars.example to terraform/terraform.tfvars.
+       Set project_id to your Google Cloud project ID.
+    4. Commit and push the code you want the VM to deploy. The VM clones the
+       current Git branch; it cannot use uncommitted local changes.
+    5. Run these commands from the project root:
        make tf-init
        make tf-validate
        make plan
+    6. Review the plan and estimated cost. Then deploy:
        make deploy
+    7. When the test is complete, remove the resources:
+       make destroy
+       Keep the Terraform state until destroy completes.
+
+    By default, the web and MQTT ports are limited to the current public IPv4
+    address. For a public-web presentation, use ACCESS_MODE=presentation.
+    This opens web access to all IPv4 addresses. MQTT stays limited to your
+    current address. The access script needs internet access to look up your
+    current public IPv4 address. The deployment script installs Google Cloud
+    CLI on the VM before it reads the database password from Secret Manager.
 
 Rules:
 

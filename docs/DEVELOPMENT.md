@@ -5,11 +5,9 @@
 - **The Makefile is the one entry point.**
   All operations go through Make targets.
   Do not build a second system that does the same work.
-- **Pixi** manages the Python environment and can also manage dependencies
-  for other languages in one lock file.
+- **Pixi** manages the Python and Terraform tools in one lock file.
   Keep `pixi.toml` and `pixi.lock` in the repository root.
-- **mise** can pin tools such as Terraform and gcloud.
-  The Makefile stays in charge of project commands.
+- The Makefile runs project commands through the locked Pixi environment.
 
 ## Install tools and set up Pixi
 
@@ -36,16 +34,39 @@ pixi --version
 ```
 
 From the project root, run `make setup`. This target installs the locked
-Python environment. Pixi installs the Python version and tools from
-`pixi.toml`. The lock file, `pixi.lock`, records the exact package versions.
+Python and Terraform tools. Pixi installs the versions from `pixi.toml`.
+The lock file, `pixi.lock`, records the exact package versions.
 `make setup` does not install Docker or Pixi itself.
 
-The normal project commands use `pixi run --locked`. You do not need to
-activate the environment to run Make targets. For example:
+The Makefile runs tools through `pixi run --locked`. You do not need to
+activate the environment or add a Pixi prefix to Make targets. For example:
 
 ```
 make test-functional
+make tf-init
+make plan                          # Restrict web and MQTT to your current IP
+make deploy                        # Deploy with restricted access
+make deploy ACCESS_MODE=presentation # Public web; MQTT stays restricted
+make destroy                       # Remove Terraform-managed resources
 ```
+
+For cloud deployment, first authenticate both gcloud and Terraform:
+
+```
+gcloud auth login
+gcloud config set project YOUR_PROJECT_ID
+gcloud auth application-default login
+```
+
+Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars` and
+set `project_id`. The project ID is an identifier, not a password. Do not put
+access tokens or credential files in `.env` or Git. Then run `make tf-init`,
+`make tf-validate`, and `make plan`. Review the plan before `make deploy`.
+The VM clones the current Git branch, so commit and push the code you want it
+to run before deployment. The deployment script installs Google Cloud CLI on
+the VM before it reads the database password from Secret Manager. Run
+`make destroy` after the test to remove billable resources. Keep Terraform
+state until destroy completes.
 
 To run a Python command in the environment without a long-lived shell, use:
 

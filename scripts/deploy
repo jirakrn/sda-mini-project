@@ -23,9 +23,13 @@ validate_token() {
   fi
 }
 
-require_cmd terraform
+require_cmd pixi
 require_cmd gcloud
 require_cmd git
+
+terraform() {
+  pixi run --locked terraform "$@"
+}
 
 PROJECT_ID="$(terraform -chdir="$TF_DIR" output -raw project_id)"
 ZONE="$(terraform -chdir="$TF_DIR" output -raw zone)"
@@ -122,12 +126,25 @@ elif ! swapon --show | grep -q '/swapfile'; then
   swapon /swapfile
 fi
 
-# Install base tools and Docker Engine from the official Debian repository.
+# Install the tools needed for deployment and Secret Manager access.
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq ca-certificates curl gnupg git make
+if ! command -v gcloud >/dev/null 2>&1; then
+  echo "Installing Google Cloud CLI..."
+  install -m 0755 -d /usr/share/keyrings
+  curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+    | gpg --dearmor --yes -o /usr/share/keyrings/cloud.google.gpg
+  chmod a+r /usr/share/keyrings/cloud.google.gpg
+  echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+    > /etc/apt/sources.list.d/google-cloud-sdk.list
+  apt-get update -qq
+  apt-get install -y -qq google-cloud-cli
+fi
+
+# Install Docker Engine and Compose plugin from the official Debian repository.
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   echo "Installing Docker Engine and Compose plugin..."
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
-  apt-get install -y -qq ca-certificates curl gnupg git make
   install -m 0755 -d /etc/apt/keyrings
   if [[ ! -f /etc/apt/keyrings/docker.asc ]]; then
     curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
@@ -145,11 +162,6 @@ else
     apt-get update -qq
     apt-get install -y -qq git make curl
   fi
-fi
-
-if ! command -v gcloud >/dev/null 2>&1; then
-  echo "gcloud CLI is not installed on the VM." >&2
-  exit 1
 fi
 
 # Clone or update the repository on the VM.

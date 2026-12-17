@@ -77,13 +77,13 @@ variable "ssh_source_ranges" {
 variable "web_source_ranges" {
   description = "Allowed IPv4 CIDR ranges for HTTP (80) and HTTPS (443)."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = ["127.0.0.1/32"]
 }
 
 variable "mqtt_source_ranges" {
   description = "Allowed IPv4 CIDR ranges for MQTT (1883) and MQTT over TLS (8883)."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = ["127.0.0.1/32"]
 }
 
 variable "ssh_admin_members" {

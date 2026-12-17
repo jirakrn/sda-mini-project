@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
 .PHONY: setup deps up down logs ps test test-functional test-load test-stress \
-	tf-init tf-validate plan apply deploy deploy-vm destroy
+	tf-init tf-validate configure-access plan apply deploy deploy-vm destroy
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -79,23 +79,27 @@ test-stress: test-functional
 	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$$TB_BASE_URL" -u 20 -r 2 -t 2m --only-summary
 
 tf-init:
-	terraform -chdir=$(TF_DIR) init
+	pixi run --locked terraform -chdir=$(TF_DIR) init
 
 tf-validate:
-	terraform -chdir=$(TF_DIR) fmt -check -recursive
-	terraform -chdir=$(TF_DIR) validate
+	pixi run --locked terraform -chdir=$(TF_DIR) fmt -check -recursive
+	pixi run --locked terraform -chdir=$(TF_DIR) validate
 
-plan:
-	terraform -chdir=$(TF_DIR) plan
+ACCESS_MODE ?= restricted
+configure-access:
+	pixi run --locked python scripts/configure_access.py "$(ACCESS_MODE)"
 
-apply:
-	terraform -chdir=$(TF_DIR) apply
+plan: configure-access
+	pixi run --locked terraform -chdir=$(TF_DIR) plan
+
+apply: configure-access
+	pixi run --locked terraform -chdir=$(TF_DIR) apply
 
 deploy: apply
 	./scripts/deploy
 
-deploy-vm:
+deploy-vm: apply
 	./scripts/deploy
 
 destroy:
-	terraform -chdir=$(TF_DIR) destroy
+	pixi run --locked terraform -chdir=$(TF_DIR) destroy
