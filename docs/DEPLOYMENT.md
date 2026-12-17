@@ -87,6 +87,15 @@ make test-stress       Run an approved preproduction load test
 make logs              Follow ThingsBoard logs
 make ps                Show Compose service status
 make down              Stop containers and networks
+make tf-init           Initialize Terraform providers
+make tf-validate       Check Terraform formatting and syntax
+make configure-access  Set firewall access to your current IP
+make plan              Preview restricted Google Cloud changes
+make apply             Apply restricted firewall changes
+make deploy            Apply changes and deploy ThingsBoard
+make deploy ACCESS_MODE=presentation  Allow public web access for a demo
+make deploy-vm         Apply access settings and update ThingsBoard
+make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The Terraform deployment, backup, snapshot, and simulator targets are not implemented yet. Add them in the phase that needs them.
+The backup, snapshot, and simulator targets are not implemented yet. Add them in the phase that needs them.

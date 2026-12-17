@@ -3,14 +3,28 @@ SCRIPTS
 
 This folder holds the backup and deploy scripts.
 
-Planned contents:
+Implemented scripts:
+
+    deploy        prepare the VM and start ThingsBoard after terraform apply
+
+Planned scripts:
 
     backup        run pg_dump, send the file to Cloud Storage
-    deploy        prepare the VM after terraform apply
     snapshot      take a GCE disk snapshot
+
+Deploy script behavior:
+
+    - Reads Terraform outputs for the project, zone, VM name, static IP, and secret ID.
+    - Connects to the VM through Google Cloud Identity-Aware Proxy (IAP) SSH.
+    - Creates a 2 GB swap file on the VM if missing.
+    - Installs Docker Engine and the Compose plugin if missing.
+    - Clones or updates this repository in /opt/sda-mini-project.
+    - Reads the PostgreSQL password from Secret Manager on the VM.
+    - Writes /opt/sda-mini-project/.env with owner-only permissions (0600).
+    - Runs make up and checks the web UI and MQTT listener.
 
 Rules:
 
-    - Cloud Scheduler starts the backup job.
+    - Cloud Scheduler starts the backup job in Phase 4.
     - Test the restore, not only the backup.
     - Do not put passwords in the repository.

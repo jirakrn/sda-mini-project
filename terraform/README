@@ -3,16 +3,48 @@ TERRAFORM
 
 This folder holds the Google Cloud infrastructure code.
 
-Planned contents:
+Files:
 
-    main.tf       VM, network, firewall rules
-    variables.tf  sizes, regions, names
-    outputs.tf    IP address, endpoints
+    main.tf                  VPC, subnet, firewall rules, static IP, service account,
+                             Secret Manager password, and Compute Engine VM
+    variables.tf             Input variables for project, region, zone, and VM settings
+    outputs.tf               IP address, secret ID, and connection endpoints
+    terraform.tfvars.example Example local variable file (do not commit terraform.tfvars)
+
+Cloud deployment:
+
+    1. Install gcloud and Pixi. Run make setup from the project root.
+    2. Sign in to gcloud and set the project:
+       gcloud auth login
+       gcloud config set project YOUR_PROJECT_ID
+       gcloud auth application-default login
+    3. Copy terraform/terraform.tfvars.example to terraform/terraform.tfvars.
+       Set project_id to your Google Cloud project ID.
+    4. Commit and push the code you want the VM to deploy. The VM clones the
+       current Git branch; it cannot use uncommitted local changes.
+    5. Run these commands from the project root:
+       make tf-init
+       make tf-validate
+       make plan
+    6. Review the plan and estimated cost. Then deploy:
+       make deploy
+    7. When the test is complete, remove the resources:
+       make destroy
+       Keep the Terraform state until destroy completes.
+
+    By default, the web and MQTT ports are limited to the current public IPv4
+    address. For a public-web presentation, use ACCESS_MODE=presentation.
+    This opens web access to all IPv4 addresses. MQTT stays limited to your
+    current address. The access script needs internet access to look up your
+    current public IPv4 address. The deployment script installs Google Cloud
+    CLI on the VM before it reads the database password from Secret Manager.
 
 Rules:
 
     - Do not create cloud resources by hand.
-    - Run terraform apply from the Makefile: make deploy
-    - The VM runs the same compose file as the laptop stack.
+    - Do not commit terraform.tfvars or *.tfstate files.
+    - The VM runs the same compose.yaml file as the laptop stack.
     - The VM size is e2-medium.
-    - Open ports: 22, 80, 443, 1883, 8883.
+    - Firewall ports: 22 (Google Cloud IAP by default), 80, 443, 1883, 8883.
+    - The VM service account gets read access only to the PostgreSQL password secret
+      and write access to logs and metrics.

@@ -1,6 +1,14 @@
 # Terraform state and secrets
 *.tfstate
 *.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+# Local Google Cloud and Terraform credentials/configuration
+terraform/terraform.tfvars
+terraform/access.auto.tfvars.json
+terraform/*.tfstate*
+.idea/
 .terraform/
 *.pem
 .env
