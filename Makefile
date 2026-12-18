@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test test-functional test-load test-stress \
-	tf-init tf-validate configure-access plan apply deploy deploy-vm destroy
+.PHONY: setup deps up down logs ps test test-functional test-phase2 test-load test-stress \
+	tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-bridge
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -64,6 +64,14 @@ test: up
 test-functional: test deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
+
+test-phase2: deps
+	pixi run --locked python -m unittest discover -s tests -p 'test_configure_access.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_functions.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_edge_bridge.py' -v
+
+edge-bridge: deps
+	pixi run --locked python scripts/edge_bridge.py
 
 # Run a short Python-based load smoke test against the local stack.
 test-load: test deps

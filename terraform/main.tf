@@ -13,6 +13,10 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.6"
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
 }
 
@@ -24,9 +28,16 @@ provider "google" {
 
 locals {
   required_apis = toset([
+    "artifactregistry.googleapis.com",
+    "cloudbuild.googleapis.com",
+    "cloudfunctions.googleapis.com",
     "compute.googleapis.com",
+    "eventarc.googleapis.com",
     "iam.googleapis.com",
+    "pubsub.googleapis.com",
+    "run.googleapis.com",
     "secretmanager.googleapis.com",
+    "storage.googleapis.com",
     "iap.googleapis.com",
   ])
 

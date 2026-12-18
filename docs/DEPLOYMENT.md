@@ -93,8 +93,10 @@ make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services
 make test-functional   Check the local stack and run functional tests
+make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
 make test-load         Run a short HTTP smoke test
 make test-stress       Run an approved preproduction load test
+make edge-bridge       Run the local MQTT-to-Pub/Sub bridge
 make logs              Follow ThingsBoard logs
 make ps                Show Compose service status
 make down              Stop containers and networks
