@@ -1,15 +1,30 @@
 FUNCTIONS
 =========
 
-This folder holds the Cloud Function source code.
+This folder holds the Cloud Function source code for Phase 2.
 
-The function does three steps:
+Files:
 
-    1. Read the Pub/Sub topic "telemetry".
-    2. Decode the JSON data from the simulator.
-    3. Send the data to the ThingsBoard REST API.
+    main.py           CloudEvent handler that reads Pub/Sub telemetry,
+                      validates fields, and calls the ThingsBoard REST API
+    requirements.txt  Python dependencies installed by Cloud Functions
+
+Data flow:
+
+    1. Receive a Pub/Sub CloudEvent from the "telemetry" topic.
+    2. Decode the base64 JSON payload from the simulator:
+       {device, ts, temperature, humidity, battery}.
+    3. Validate required fields and numeric types. Drop invalid messages.
+    4. Look up the device access token in TB_DEVICE_TOKENS.
+    5. Send the telemetry object to TB_BASE_URL/api/v1/<token>/telemetry.
+
+Environment variables:
+
+    TB_BASE_URL       Base URL of the ThingsBoard server
+    TB_DEVICE_TOKENS  JSON map of device names to ThingsBoard access tokens
+                      (stored in Google Secret Manager)
 
 Note:
 
     - The native Pub/Sub link needs the paid ThingsBoard edition.
-    - This small function replaces that link. It is about 50 lines.
+    - This function replaces that link with the free device REST API.

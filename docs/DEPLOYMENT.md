@@ -92,9 +92,13 @@ make setup             Install the locked Python environment
 make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services
+make test-simulator    Run simulator component tests
 make test-functional   Check the local stack and run functional tests
+make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
+make simulate          Create IoT devices, build the dashboard, and send telemetry
 make test-load         Run a short HTTP smoke test
 make test-stress       Run an approved preproduction load test
+make edge-bridge       Run the local MQTT-to-Pub/Sub bridge
 make logs              Follow ThingsBoard logs
 make ps                Show Compose service status
 make down              Stop containers and networks
@@ -109,4 +113,4 @@ make deploy-vm         Apply access settings and update ThingsBoard
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The simulator, cloud pipeline, TLS endpoint, backup, and recovery targets are not implemented yet. Add them in the phase that needs them.
+The cloud pipeline, TLS endpoint, backup, and recovery targets are not implemented yet. Add them in the phase that needs them.

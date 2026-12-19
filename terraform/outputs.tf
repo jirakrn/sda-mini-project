@@ -49,3 +49,23 @@ output "ssh_command" {
   description = "IAP SSH command to connect to the VM."
   value       = "gcloud compute ssh ${google_compute_instance.vm.name} --project=${var.project_id} --zone=${google_compute_instance.vm.zone} --tunnel-through-iap"
 }
+
+output "telemetry_topic" {
+  description = "Google Cloud Pub/Sub topic name for telemetry."
+  value       = google_pubsub_topic.telemetry.name
+}
+
+output "telemetry_function_name" {
+  description = "Cloud Function name that forwards Pub/Sub telemetry to ThingsBoard."
+  value       = google_cloudfunctions2_function.telemetry_ingest.name
+}
+
+output "edge_publisher_sa_email" {
+  description = "Service account email for the edge Pub/Sub publisher."
+  value       = google_service_account.edge_publisher.email
+}
+
+output "device_tokens_secret_id" {
+  description = "Secret Manager ID storing the JSON map of device access tokens."
+  value       = google_secret_manager_secret.device_tokens.secret_id
+}
