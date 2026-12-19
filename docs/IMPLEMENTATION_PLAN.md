@@ -51,18 +51,29 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Phase 1 handoff:** To repeat this test, use the cloud setup and deployment steps in `docs/DEVELOPMENT.md` and `terraform/README`. Review `make plan` before `make deploy`. Remove resources with `make destroy` when the test ends. Keep local Terraform state until destroy completes. The current project-specific `terraform/terraform.tfvars` is local and ignored by Git; other operators must create their own file.
 
-## Phase 2 — Pub/Sub pipeline
+## Phase 2 — Simulator and Pub/Sub pipeline
 
-**Scope:** Send simulator messages through Google Cloud Pub/Sub to ThingsBoard.
+**Status:** Implemented and tested, except for the required PSU Proxmox edge-host test.
 
-**Tasks:**
+**Implemented:**
 
-- Add the edge broker configuration and simulator.
-- Add the Cloud Function that validates the message and sends telemetry to ThingsBoard.
-- Add tests for valid messages, invalid messages, and API errors.
-- Add a Make target for local tests and a controlled deployment target.
+- Added the multithreaded simulator, ThingsBoard provisioning, and `IoT Sensor Fleet` dashboard setup.
+- Added Mosquitto configuration in `edge/mosquitto.conf` and the MQTT-to-Pub/Sub bridge in `scripts/edge_bridge.py`.
+- Added Terraform resources in `terraform/pipeline.tf` for the Pub/Sub topic, debug subscription, service accounts, Secret Manager secret, source bucket, and Cloud Function Gen 2.
+- Added the Cloud Function in `functions/main.py`. It validates messages, drops invalid or unknown-device messages, and forwards valid telemetry to ThingsBoard.
+- Added component tests and Make targets: `make test-simulator`, `make test-phase2`, `make simulate`, and `make edge-bridge`.
 
-**Acceptance:** A simulator message appears in the cloud ThingsBoard device history. Invalid input does not become telemetry.
+**Recorded test results:**
+
+- `make test-simulator` passed 7 tests. `make test-phase2` passed 14 tests.
+- The recorded cloud test passed through `simulator → Mosquitto (port 1884) → scripts/edge_bridge.py → Google Cloud Pub/Sub → Cloud Function Gen 2 → ThingsBoard CE VM`.
+- The dashboard showed temperature, humidity, and battery data for three devices.
+- The test used HTTP to reach ThingsBoard. It did not test HTTPS, MQTT over TLS, Cloud Scheduler, backups, or restore.
+- The cloud test used `ACCESS_MODE=presentation`, which opened HTTP port 80. Do not use sensitive or production data until Phase 3 adds HTTPS.
+
+**Required PSU edge-host test:** Deploy the simulator, Mosquitto, and bridge to the allocated PSU Proxmox VM. Configure safe Google Cloud authentication without storing credentials in Git. Send a unique test message from that VM and verify it in cloud ThingsBoard. Record the source VM and test result. Do not expose the MQTT broker publicly.
+
+**Acceptance:** The existing code and recorded cloud test prove the simulator-to-cloud path from its tested host. Phase 2 is complete for the project only after the PSU edge-host test is also recorded.
 
 ## Phase 3 — Domain and access security
 

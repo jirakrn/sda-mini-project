@@ -125,23 +125,30 @@ Python commands.
   For development only, you can use the single-node version with the
   embedded database. The production system uses PostgreSQL.
 
-## Simulator
+## Simulator and Pub/Sub pipeline
 
-- The simulator lives in `simulator/`. Use the root Pixi environment for its dependencies.
-- Design: you set the number of devices.
-  Each device gets one thread or one async task.
-  Each device sends data at a set time interval.
-  Local mode uses plain MQTT. Cloud mode uses MQTT over TLS.
-- Data format: the simulator sends this JSON:
-  `{device, ts, temperature, humidity, battery}`
-  The dashboard and the Pub/Sub pipeline read the same format.
+The repository includes a multithreaded simulator, Mosquitto configuration,
+MQTT-to-Pub/Sub bridge, Cloud Function, and Terraform resources for the Google
+Cloud pipeline. Use the root Pixi environment for Python dependencies.
+
+Run the component checks with `make test-simulator` and `make test-phase2`.
+Use `make simulate` to provision local demo devices and send telemetry. Use
+`make edge-bridge` to run the bridge. The simulator sends JSON with the fields
+`device`, `ts`, `temperature`, `humidity`, and `battery`. The function validates
+the message and forwards valid telemetry to ThingsBoard.
+
+The recorded cloud test used HTTP to reach ThingsBoard. It did not use TLS.
+Do not send sensitive or production data until Phase 3 adds HTTPS. Deploying
+the simulator, Mosquitto, and bridge on the PSU Proxmox VM and verifying the
+cloud path from that host remains required.
 
 ## Environments
 
 | Environment | Use | Artifact |
 |---|---|---|
-| Laptop | Local development and tests | Docker Compose and Pixi |
-| GCE VM | The presentation system | same compose file, Terraform setup |
+| Laptop | Fast local development and tests | Docker Compose and Pixi |
+| PSU Proxmox VM | Required Phase 2 edge host | simulator, Mosquitto, and bridge |
+| GCE VM | Cloud presentation system | Terraform deployment of the ThingsBoard stack |
 | GKE (optional) | Kubernetes version | official ce-k8s scripts |
 
 ## Project rules

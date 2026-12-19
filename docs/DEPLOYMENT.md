@@ -39,17 +39,38 @@ path. The service used HTTP and MQTT without TLS.
 **Done when:** Terraform creates the infrastructure, the deployment checks
 pass, and `make destroy` removes the test resources.
 
-## Phase 2 — Serverless pipeline
+## Phase 2a — Simulator and message pipeline
 
-1. Create the Pub/Sub topic `telemetry`.
-   The simulator sends data to this topic.
-2. Write the Cloud Function. It does three steps:
-   - read the topic,
-   - decode the JSON data,
-   - send the data to the ThingsBoard REST API.
-3. Add Cloud Scheduler jobs for the backup and the reports.
+**Status:** Implemented. Component tests passed. The simulator, Mosquitto
+configuration, MQTT-to-Pub/Sub bridge, Cloud Function, and Pub/Sub Terraform
+resources are in the repository. `make test-simulator` passed 7 tests.
+`make test-phase2` passed 14 tests.
 
-**Done when:** data from the laptop simulator appears in the cloud dashboard.
+**Cloud test:** The project recorded a successful end-to-end test from the
+simulator through Mosquitto, the bridge, Google Cloud Pub/Sub, the Cloud
+Function, and ThingsBoard CE. The dashboard showed telemetry for three devices.
+The test used HTTP to reach ThingsBoard. It did not use TLS. See
+`docs/IMPLEMENTATION_PLAN.md` for the test record.
+
+The full local message path is not yet tested with a Pub/Sub emulator. Do not
+describe the component tests as an emulator end-to-end test.
+
+## Phase 2b — PSU Proxmox edge test
+
+The PSU Proxmox VM is the required edge host. Deploy the simulator, Mosquitto,
+and bridge there. Configure the bridge to authenticate to Google Cloud without
+putting credentials in the repository. Prefer short-lived credentials where
+the PSU environment supports them. Otherwise, document how to deliver and
+rotate credentials before use. Do not expose the MQTT broker to the public
+internet.
+
+Send a unique test message from the PSU VM. Confirm the value in cloud
+ThingsBoard. Record the source VM and test output. This edge-host test is not
+yet recorded.
+
+Phase 2 uses HTTP to reach ThingsBoard. Do not send sensitive or production
+data until Phase 3 adds HTTPS. The bridge uses authenticated Google Cloud
+Pub/Sub access.
 
 ## Phase 3 — Edge, domain, security
 
@@ -92,7 +113,11 @@ make setup             Install the locked Python environment
 make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services
+make test-simulator    Run simulator component tests
 make test-functional   Check the local stack and run functional tests
+make test-phase2       Run the Cloud Function and edge bridge tests
+make simulate          Create devices and send telemetry
+make edge-bridge       Run the MQTT-to-Pub/Sub bridge
 make test-load         Run a short HTTP smoke test
 make test-stress       Run an approved preproduction load test
 make logs              Follow ThingsBoard logs
@@ -109,4 +134,4 @@ make deploy-vm         Apply access settings and update ThingsBoard
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The simulator, cloud pipeline, TLS endpoint, backup, and recovery targets are not implemented yet. Add them in the phase that needs them.
+The simulator and Phase 2 cloud pipeline are implemented. The PSU Proxmox edge test, TLS endpoint, backup, and recovery targets remain outstanding.
