@@ -53,16 +53,27 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 2 — Pub/Sub pipeline
 
+**Status:** Implemented and tested end-to-end.
+
 **Scope:** Send simulator messages through Google Cloud Pub/Sub to ThingsBoard.
 
-**Tasks:**
+**Implemented:**
 
-- Add the edge broker configuration and simulator.
-- Add the Cloud Function that validates the message and sends telemetry to ThingsBoard.
-- Add tests for valid messages, invalid messages, and API errors.
-- Add a Make target for local tests and a controlled deployment target.
+- Added the multithreaded IoT simulator (`simulator/`), ThingsBoard provisioning, and `IoT Sensor Fleet` dashboard setup.
+- Added the local edge broker configuration (`edge/mosquitto.conf`) and MQTT-to-Pub/Sub bridge (`scripts/edge_bridge.py`).
+- Added Terraform resources (`terraform/pipeline.tf`) for the `telemetry` Pub/Sub topic, debug pull subscription, least-privilege service accounts, device token secret in Secret Manager, source bucket, and Cloud Function Gen 2.
+- Added the Cloud Function (`functions/main.py`) that validates `{device, ts, temperature, humidity, battery}`, drops invalid or unknown-device messages, and forwards valid telemetry to the ThingsBoard device REST API.
+- Added unit tests (`tests/simulator/test_simulator.py`, `tests/functional/test_functions.py`, `tests/functional/test_edge_bridge.py`) and Make targets (`make test-simulator`, `make simulate`, `make test-phase2`, `make edge-bridge`).
 
-**Acceptance:** A simulator message appears in the cloud ThingsBoard device history. Invalid input does not become telemetry.
+**Test results:**
+
+- `make test-simulator` passed 7 tests. `make test-phase2` passed 14 tests.
+- End-to-end cloud test passed using `simulator -> Mosquitto (port 1884) -> scripts/edge_bridge.py -> Google Pub/Sub -> Cloud Function Gen 2 -> ThingsBoard CE VM`.
+- The `IoT Sensor Fleet` dashboard displayed live `temperature`, `humidity`, and `battery` curves for `iot-sensor-01`, `iot-sensor-02`, and `iot-sensor-03` after updating `sda-iot-device-tokens` in Secret Manager and reloading the Cloud Function revision.
+
+**Not tested:** HTTPS, MQTT over TLS, Cloud Scheduler jobs, backup, or restore. The cloud test used `ACCESS_MODE=presentation` (HTTP port 80 open so the Cloud Function could reach ThingsBoard).
+
+**Acceptance:** A simulator message appears in the cloud ThingsBoard device history. Invalid input does not become telemetry. **Met** for the tested Google Cloud project.
 
 ## Phase 3 — Domain and access security
 
