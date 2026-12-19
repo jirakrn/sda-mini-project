@@ -1,10 +1,14 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test test-functional test-phase2 test-load test-stress \
-	tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-bridge
+.PHONY: setup deps up down logs ps test test-functional test-simulator test-phase2 test-load test-stress \
+	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-bridge
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
+SIMULATOR_DEVICES ?= 3
+SIMULATOR_INTERVAL ?= 2
+SIMULATOR_COUNT ?= 0
+SIMULATOR_MODE ?= local
 
 setup: deps
 
@@ -64,6 +68,16 @@ test: up
 test-functional: test deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
+
+test-simulator: deps
+	pixi run --locked python -m unittest discover -s tests/simulator -v
+
+simulate: deps
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m simulator \
+		--devices "$(SIMULATOR_DEVICES)" \
+		--interval "$(SIMULATOR_INTERVAL)" \
+		--count "$(SIMULATOR_COUNT)" \
+		--mode "$(SIMULATOR_MODE)"
 
 test-phase2: deps
 	pixi run --locked python -m unittest discover -s tests -p 'test_configure_access.py' -v

@@ -111,7 +111,7 @@ def main() -> None:
 
     mqtt_host = os.environ.get("EDGE_MQTT_HOST", "127.0.0.1")
     mqtt_port = int(os.environ.get("EDGE_MQTT_PORT", "1884"))
-    mqtt_topic = os.environ.get("EDGE_MQTT_TOPIC", "sensors/+/telemetry")
+    mqtt_topic = os.environ.get("EDGE_MQTT_TOPIC", "telemetry")
     project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
     pubsub_topic = os.environ.get("PUBSUB_TOPIC", "telemetry")
     dry_run = os.environ.get("PUBSUB_DRY_RUN", "false").lower() == "true"
