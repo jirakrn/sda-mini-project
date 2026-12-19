@@ -59,15 +59,16 @@ shell, use `pixi run --locked COMMAND`, for example `pixi run --locked python
 STATUS
 ------
 
-Implemented: local Docker Compose stack and Terraform deployment to a Google
-Cloud VM. The Phase 1 VM was deployed and tested, then removed to stop ongoing
-VM costs. No cloud VM is running now. The current service uses HTTP and plain
+Implemented: local Docker Compose stack, Terraform VM deployment (Phase 1),
+IoT device simulator, and Google Cloud Pub/Sub ingestion pipeline (Phase 2).
+The Phase 2 end-to-end test ran against the cloud VM and dashboard, then
+cleanup started with `make destroy`. The current service uses HTTP and plain
 MQTT; do not use it for production or sensitive data. See docs/DEPLOYMENT.md
-and terraform/README for deployment steps.
+and docs/IMPLEMENTATION_PLAN.md for details.
 
 MEMBERS
 ------
 
 6810110042 นายจิรกร สุขมี (Jirakorn Sukmee)
-6810110098 นายณัฐพัชร์ ปิยกาญจน์
-6810110135 นายธนพิพัฒน์ จันทร์สุวรรณ์
+6810110098 นายณัฐพัชร์ ปิยกาญจน์ (Nattapat Piyakan)
+6810110135 นายธนพิพัฒน์ จันทร์สุวรรณ์ (Thanaphiphat Jansuwan)

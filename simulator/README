@@ -2,21 +2,59 @@ SIMULATOR
 =========
 
 This folder holds the edge device simulator.
+The simulator models a fleet of Internet of Things (IoT) sensors.
+Each simulated device runs in one Python thread.
+Each thread sends telemetry (time-series sensor measurements) over MQTT.
 
 Design:
 
-    - You set the number of devices.
-    - Each device gets one thread or one async task.
-    - Each device sends data at a set time interval.
-    - Local mode uses plain MQTT. Cloud mode uses MQTT over TLS.
+    - You set the number of devices with `--devices` or `SIMULATOR_DEVICES`.
+    - Each device gets one thread.
+    - Each device sends data at a set time interval (`--interval`).
+    - Local mode uses plain MQTT on port 1883.
+    - Cloud mode uses MQTT over TLS on port 8883.
 
 Data format (JSON):
 
     {device, ts, temperature, humidity, battery}
 
-The dashboard and the Pub/Sub pipeline read the same format.
+When the target topic is `v1/devices/me/telemetry`, the simulator sends
+`{"ts": ts, "values": {device, temperature, humidity, battery}}`.
+ThingsBoard stores the sample at timestamp `ts`.
+When the target topic is an edge broker topic such as `telemetry`, the
+simulator sends `{device, ts, temperature, humidity, battery}` directly.
+
+Quick start:
+
+    1. Start the local stack: `make up`
+    2. Wait until the stack checks pass: `make test`
+    3. Start the simulator: `make simulate`
+    4. Open the dashboard URL printed by the simulator.
+
+By default, `make simulate` logs into the local ThingsBoard REST API, creates
+three devices (`iot-sensor-01` to `iot-sensor-03`), creates or updates the
+`IoT Sensor Fleet` dashboard, and sends telemetry every two seconds.
+
+Options:
+
+    SIMULATOR_DEVICES=5 SIMULATOR_INTERVAL=1 make simulate
+    SIMULATOR_COUNT=10 make simulate
+    pixi run --locked python -m simulator --dry-run --count 2
+    pixi run --locked python -m simulator --tokens TOKEN1,TOKEN2 --devices 2
+
+Google Cloud VM (Phase 1):
+
+    1. Deploy the VM with `make deploy`.
+    2. Note the `STATIC_IP` printed by the deploy script.
+    3. Send telemetry to the VM over HTTP (port 80) and plain MQTT (port 1883):
+
+       TB_BASE_URL=http://<STATIC_IP> make simulate
+
+    The Phase 2 Pub/Sub pipeline and Phase 3 TLS (`--mode cloud` on port 8883)
+    are not implemented yet.
 
 Tools:
 
     - Pixi manages dependencies from the repository root.
     - The Makefile is the entry point for project commands.
+    - Run `make test-simulator` to run the simulator component tests.

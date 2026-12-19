@@ -84,6 +84,7 @@ Run commands from the project root.
 
 ```sh
 make test
+make test-simulator
 make test-functional
 make test-load
 ```
@@ -143,7 +144,6 @@ Do not report “all tests pass” when only a smoke check ran. Name the checks 
 The following tests are not implemented yet:
 
 - Performance load profiles for a measured normal load and long soak duration.
-- Simulator component tests and invalid-message tests.
 - Cloud Function unit tests and Pub/Sub integration tests.
 - Preproduction load, stress, and soak profiles with approved limits.
 - Backup restore and service-recovery tests.

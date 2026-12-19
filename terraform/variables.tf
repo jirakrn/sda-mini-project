@@ -91,3 +91,15 @@ variable "ssh_admin_members" {
   type        = list(string)
   default     = []
 }
+
+variable "telemetry_topic_name" {
+  description = "Google Cloud Pub/Sub topic name for incoming simulator telemetry."
+  type        = string
+  default     = "telemetry"
+}
+
+variable "tb_base_url" {
+  description = "Optional override for the ThingsBoard base URL used by the Cloud Function."
+  type        = string
+  default     = ""
+}
