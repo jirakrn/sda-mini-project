@@ -43,8 +43,8 @@ and run:
 
     make setup             Install the locked Python environment
     make up                Start the local ThingsBoard stack
-    make test              Check the local services
-    make test-functional   Run the functional checks
+    make test              Check local services, then stop containers
+    make test-functional   Run functional checks, then stop containers
     make down              Stop the local stack
 
 `make setup` installs the environment from `pixi.toml` and `pixi.lock`. It

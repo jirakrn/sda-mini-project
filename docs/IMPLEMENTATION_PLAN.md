@@ -15,8 +15,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 - `make up` waits for PostgreSQL to become healthy.
 - If the ThingsBoard schema is missing, `make up` runs the ThingsBoard installer once. It loads the built-in demo data for local exploration.
 - `make up` starts ThingsBoard after database setup.
-- `make test` checks the schema, web UI, REST API health endpoint, and MQTT listener for the normal local stack.
-- `make test-functional` checks the normal local stack. It then starts a separate Compose project with new volumes. The test creates a device there, publishes a unique MQTT value, and reads it through the REST API.
+- `make test` starts the local stack, checks the schema, web UI, REST API health endpoint, and MQTT listener, then stops the containers. It keeps the persistent volumes.
+- `make test-functional` starts the normal stack and checks its web and API access. It then starts a separate Compose project with new volumes. The test creates a device there, publishes a unique MQTT value, and reads it through the REST API. It stops the normal stack when the tests finish and keeps its persistent volumes.
 - The test removes its own temporary containers and volumes. It does not remove or reset the normal local volumes.
 - Keep deployment and development docs accurate for implemented services and Make targets.
 
@@ -26,7 +26,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 - A second `make up` does not run the installer again.
 - The test starts a separate stack, initializes its database, and does not run the installer again on repeat startup.
 - The test publishes unique device telemetry through MQTT and reads the same value from ThingsBoard.
-- The test removes only its temporary stack. It keeps the normal local stack and its data.
+- The test removes only its temporary stack. The normal local stack containers stop after tests, but its data remains in persistent volumes.
 - `docker compose config --quiet` passes.
 
 **Not covered:** The test checks one device and one telemetry key in a temporary local stack. It does not test multiple devices, a sustained message rate, or cloud services. The automated test does not check the dashboard visually.

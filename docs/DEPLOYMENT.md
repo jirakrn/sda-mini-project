@@ -5,8 +5,8 @@ If a later phase fails, the earlier phases still work.
 
 ## Phase 0 — Local test (laptop)
 
-1. Run `make test-functional`. It checks web and API access on the normal stack. It also starts a temporary stack to check database setup, repeat startup, login, and MQTT telemetry storage.
-2. Run `make test` to check the normal local stack.
+1. Run `make test-functional`. It starts the local stack, checks web and API access, runs the functional tests, then stops the local containers. It also starts a temporary stack to check database setup, repeat startup, login, and MQTT telemetry storage.
+2. Run `make test` to check the normal local stack. It stops its containers after the check.
 3. Log in to the normal local stack. Open a dashboard and confirm that the demo data appears.
 4. Note: the full stack needs about 4–6 GB of RAM.
    If the laptop is too small, run this phase on a cheap VM instead.
@@ -112,12 +112,12 @@ The Makefile is the one place for implemented project commands:
 make setup             Install the locked Python environment
 make deps              Install locked Python dependencies
 make up                Start the local stack
-make test              Check local services
+make test              Check local services, then stop containers
 make test-simulator    Run simulator component tests
-make test-functional   Check the local stack and run functional tests
+make test-functional   Check the stack, run tests, then stop containers
 make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
 make simulate          Create IoT devices, build the dashboard, and send telemetry
-make test-load         Run a short HTTP smoke test
+make test-load         Run a short HTTP smoke test, then stop containers
 make test-stress       Run an approved preproduction load test
 make edge-bridge       Run the local MQTT-to-Pub/Sub bridge
 make logs              Follow ThingsBoard logs

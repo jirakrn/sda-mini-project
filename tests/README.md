@@ -52,11 +52,11 @@ Do not call a port check a telemetry test. A port check shows only that a listen
 
 The host environment is the local Docker Compose stack on a developer computer. It uses the published ports in `compose.yaml`.
 
-Run `make test` after a local change. This target checks the database schema, web UI, MQTT listener, and REST API endpoint. It is a service smoke check. It does not verify telemetry storage.
+Run `make test` after a local change. This target starts the local services, checks the database schema, web UI, MQTT listener, and REST API endpoint, then stops the containers. It keeps persistent volumes and data. It is a service smoke check. It does not verify telemetry storage.
 
-Run `make test-functional` for functional checks. It checks web and API access on the normal stack. It also starts a temporary Compose stack to check database initialization, repeat startup, login, and MQTT telemetry storage. The test removes only its own containers and volumes. Set `TB_ADMIN_USER` and `TB_ADMIN_PASSWORD` and `TB_TENANT_USER` and `TB_TENANT_PASSWORD` when the defaults do not apply. Open a dashboard on the normal stack and check the demo data manually.
+Run `make test-functional` for functional checks. It starts the normal stack, checks web and API access, runs the tests, then stops the normal containers. It keeps persistent volumes and data. It also starts a temporary Compose stack to check database initialization, repeat startup, login, and MQTT telemetry storage. The test removes only its own containers and volumes. Set `TB_ADMIN_USER` and `TB_ADMIN_PASSWORD` and `TB_TENANT_USER` and `TB_TENANT_PASSWORD` when the defaults do not apply. Open a dashboard on the normal stack and check the demo data manually.
 
-Run `make test-load` for a small HTTP performance smoke test. It uses one Locust user for ten seconds. By default, it tests the local stack. Set `TB_BASE_URL` to test another approved host. It checks the web page and the protected REST health endpoint. The REST endpoint may return HTTP 401. That status confirms that the API route responds, but it does not confirm authentication.
+Run `make test-load` for a small HTTP performance smoke test. It uses one Locust user for ten seconds. By default, it starts the local stack and stops its containers after the test. Set `TB_BASE_URL` to test another approved host. It checks the web page and the protected REST health endpoint. The REST endpoint may return HTTP 401. That status confirms that the API route responds, but it does not confirm authentication.
 
 Do not run a stress test against a shared or production system. Do not use real device tokens or personal data in a local test. The stress target blocks non-HTTPS URLs and localhost addresses. It cannot verify that an HTTPS hostname is an approved preproduction system. Check the target before you run the command.
 

@@ -110,7 +110,7 @@ The shell hook needs Bash or Zsh syntax. Do not use it in a different shell.
 ```
 make up                    # Start the local stack after database setup
 make test                  # Check the local services
-make test-functional       # Check the stack and run functional tests
+make test-functional       # Check the stack, run tests, then stop containers
 ```
 
 `make setup` and `make deps` install the Pixi environment. Test targets also
@@ -120,7 +120,7 @@ Python commands.
 - The default logins are sysadmin@thingsboard.org and tenant@thingsboard.org.
   Change these passwords at the first login.
   Do not put passwords in the repository.
-- `make test-functional` checks the normal local services. It also starts a temporary stack for fresh database and telemetry tests. The test removes only its own containers and volumes.
+- `make test` and `make test-functional` stop the local Compose containers when the checks finish, even if a check fails. They keep persistent Compose volumes and data. `make test-functional` also starts a temporary stack for fresh database and telemetry tests. That test removes only its own containers and volumes.
 - Memory: the full stack needs about 4–6 GB of RAM.
   For development only, you can use the single-node version with the
   embedded database. The production system uses PostgreSQL.

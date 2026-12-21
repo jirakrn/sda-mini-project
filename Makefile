@@ -1,6 +1,6 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test test-functional test-simulator test-phase2 test-load test-stress \
+.PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-load test-stress \
 	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-bridge
 
 LOAD_DEMO ?= true
@@ -33,7 +33,13 @@ logs:
 ps:
 	docker compose ps
 
-test: up
+test:
+	@set -eu; \
+	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
+	$(MAKE) up; \
+	$(MAKE) check
+
+check:
 	@set -eu; \
 	if [ "$$(docker compose exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]; then \
 		echo "ThingsBoard database schema is missing"; \
@@ -65,8 +71,12 @@ test: up
 	fi; \
 	echo "ThingsBoard database schema, web UI, MQTT listener, and REST API checks passed"
 
-test-functional: test deps
-	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v
+test-functional: deps
+	@set -eu; \
+	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
+	$(MAKE) up; \
+	$(MAKE) check; \
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v; \
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
 
 test-simulator: deps
@@ -88,7 +98,11 @@ edge-bridge: deps
 	pixi run --locked python scripts/edge_bridge.py
 
 # Run a short Python-based load smoke test against the local stack.
-test-load: test deps
+test-load: deps
+	@set -eu; \
+	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
+	$(MAKE) up; \
+	$(MAKE) check; \
 	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$${TB_BASE_URL:-http://localhost:9090}" -u 1 -r 1 -t 10s --only-summary
 
 # Run this target only against an approved preproduction environment.
