@@ -234,12 +234,23 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
     docker compose -f compose.yaml -f compose.cloud.yaml run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO="$LOAD_DEMO" thingsboard
   fi
 
-  # Verify ThingsBoard ports are bound strictly to loopback before exposing Nginx.
-  tb_ports="$(docker compose -f compose.yaml -f compose.cloud.yaml config | awk '/^  thingsboard:/,/^  [a-z]/' | grep -E 'host_ip:|published:' || true)"
-  if echo "$tb_ports" | grep -q 'host_ip: 0\.0\.0\.0'; then
-    echo "Refusing to start: plain ThingsBoard ports would bind to 0.0.0.0." >&2
-    exit 1
-  fi
+  # Verify ThingsBoard ports are bound strictly to 127.0.0.1 before exposing Nginx.
+  docker compose -f compose.yaml -f compose.cloud.yaml config --format json | python3 - <<'PY_EOF'
+import json
+import sys
+
+config = json.load(sys.stdin)
+ports = config.get("services", {}).get("thingsboard", {}).get("ports", [])
+if not ports:
+    raise SystemExit("Refusing to start: thingsboard ports configuration is empty.")
+for entry in ports:
+    host_ip = entry.get("host_ip")
+    if host_ip != "127.0.0.1":
+        raise SystemExit(
+            f"Refusing to start: thingsboard port {entry.get('published')} "
+            f"binds to {host_ip!r} instead of '127.0.0.1'."
+        )
+PY_EOF
 
   # Obtain a Let's Encrypt certificate if not present yet.
   CERT_DIR="/etc/letsencrypt/live/${DOMAIN_NAME}"
@@ -265,9 +276,9 @@ PY_EOF
 
   docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
 
-  # Install daily certificate renewal via webroot and reload Nginx on renewal.
+  # Install daily certificate renewal via webroot and log results.
   cat >/etc/cron.d/sda-certbot-renew <<CRON_EOF
-0 3 * * * root certbot renew --webroot -w /var/www/certbot --quiet --deploy-hook "docker compose -f ${APP_DIR}/compose.yaml -f ${APP_DIR}/compose.cloud.yaml exec -T nginx nginx -s reload"
+0 3 * * * root certbot renew --webroot -w /var/www/certbot --deploy-hook "docker compose -f ${APP_DIR}/compose.yaml -f ${APP_DIR}/compose.cloud.yaml exec -T nginx sh -c 'nginx -t && nginx -s reload'" >> /var/log/sda-certbot-renew.log 2>&1
 CRON_EOF
   chmod 644 /etc/cron.d/sda-certbot-renew
 

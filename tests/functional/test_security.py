@@ -40,7 +40,9 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("Content-Security-Policy", cfg)
         self.assertIn("listen 8883 ssl;", cfg)
         self.assertIn("shared:STREAM_SSL:10m;", cfg)
-        self.assertIn("limit_conn mqtt_conn 20;", cfg)
+        self.assertIn("limit_conn mqtt_conn 100;", cfg)
+        self.assertIn("location = /api/auth/login", cfg)
+        self.assertIn("limit_req zone=login_limit", cfg)
         self.assertIn("server thingsboard:1883;", cfg)
 
     def test_cloud_compose_scopes_mounts_and_hides_plain_ports(self):
@@ -66,6 +68,8 @@ class SecurityConfigTest(unittest.TestCase):
         deploy = (ROOT / "scripts" / "deploy").read_text(encoding="utf-8")
         self.assertIn("/etc/cron.d/sda-certbot-renew", deploy)
         self.assertIn("certbot renew --webroot", deploy)
+        self.assertIn("/var/log/sda-certbot-renew.log", deploy)
+        self.assertIn('config --format json', deploy)
         self.assertIn("ALLOW_NO_TLS_EMAIL", deploy)
         self.assertIn("Docker Compose v2.24.0+", deploy)
 
