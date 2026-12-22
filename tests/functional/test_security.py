@@ -41,8 +41,11 @@ class SecurityConfigTest(unittest.TestCase):
         self.assertIn("listen 8883 ssl;", cfg)
         self.assertIn("shared:STREAM_SSL:10m;", cfg)
         self.assertIn("limit_conn mqtt_conn 100;", cfg)
+        self.assertIn("location = /api/auth/login", cfg)
+        self.assertIn("location ^~ /api/auth/2fa/", cfg)
         self.assertIn("location ^~ /api/auth/", cfg)
         self.assertIn("limit_req zone=login_limit", cfg)
+        self.assertIn("limit_req zone=auth_api_limit", cfg)
         self.assertIn("server thingsboard:1883;", cfg)
 
     def test_cloud_compose_scopes_mounts_and_hides_plain_ports(self):
