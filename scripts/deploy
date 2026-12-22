@@ -235,22 +235,24 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
   fi
 
   # Verify ThingsBoard ports are bound strictly to 127.0.0.1 before exposing Nginx.
-  docker compose -f compose.yaml -f compose.cloud.yaml config --format json | python3 - <<'PY_EOF'
+  compose_json="$(docker compose -f compose.yaml -f compose.cloud.yaml config --format json)"
+  python3 -c '
 import json
 import sys
 
-config = json.load(sys.stdin)
+config = json.loads(sys.argv[1])
 ports = config.get("services", {}).get("thingsboard", {}).get("ports", [])
 if not ports:
     raise SystemExit("Refusing to start: thingsboard ports configuration is empty.")
 for entry in ports:
     host_ip = entry.get("host_ip")
     if host_ip != "127.0.0.1":
+        published = entry.get("published")
         raise SystemExit(
-            f"Refusing to start: thingsboard port {entry.get('published')} "
-            f"binds to {host_ip!r} instead of '127.0.0.1'."
+            f"Refusing to start: thingsboard port {published} "
+            f"binds to {host_ip!r} instead of 127.0.0.1."
         )
-PY_EOF
+' "$compose_json"
 
   # Obtain a Let's Encrypt certificate if not present yet.
   CERT_DIR="/etc/letsencrypt/live/${DOMAIN_NAME}"

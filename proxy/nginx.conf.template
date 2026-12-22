@@ -58,7 +58,7 @@ http {
         client_max_body_size 10m;
         limit_conn http_conn 100;
 
-        location = /api/auth/login {
+        location ^~ /api/auth/ {
             limit_req zone=login_limit burst=10 nodelay;
             limit_req_status 429;
             proxy_pass http://thingsboard_http;
