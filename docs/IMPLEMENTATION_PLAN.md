@@ -8,6 +8,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 0 — Reproducible local stack
 
+**Categories unlocked:** `docker`, `yaml`, `git`, `makefile` (Category I and II).
+
 **Scope:** Run ThingsBoard CE and PostgreSQL with Docker Compose. Initialize a new database without manual commands. Verify database initialization, repeat startup, admin login, MQTT telemetry publish, and API read-back with `make test-functional`.
 
 **Tasks:**
@@ -35,6 +37,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Status:** Implemented and tested. `make destroy` removed the Phase 1 test resources.
 
+**Categories unlocked:** `vm`, `terraform`, `IAM`, `FinOps` (Category I, II, IV, and V).
+
 **Scope:** Create the Google Cloud VM and network with Terraform. Deploy the already tested Compose stack.
 
 **Implemented:**
@@ -54,6 +58,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 ## Phase 2 — Simulator and Pub/Sub pipeline
 
 **Status:** Implemented and tested from the cloud test host. The required PSU Proxmox edge-host test remains outstanding.
+
+**Categories unlocked:** `cloud function`, `Cloud Build/Cloud Run`, `pub/sub`, `Monitoring`, `IoTs`, `multithreading`, `parallel programming`, `concurrency` (Category I, III, IV, V, and VI). Phase 2b on the PSU Proxmox VM unlocks `proxmox` and full `Hybrid Clouds` (Category I and V).
 
 **Scope:** Send simulator messages through Google Cloud Pub/Sub to ThingsBoard.
 
@@ -79,6 +85,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 3 — Domain and access security
 
+**Categories to unlock:** Full `Security`, `Multiusers`, and `load balancer` (if Nginx or Google Cloud Load Balancing is configured).
+
 **Scope:** Provide secure user and device access.
 
 **Tasks:**
@@ -92,6 +100,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 4 — Backup and recovery
 
+**Categories to unlock:** `Backup`, `Snapshot`, and `alert` (when paired with a ThingsBoard alarm rule demo).
+
 **Scope:** Recover platform data after a failure.
 
 **Tasks:**
@@ -104,6 +114,8 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 **Acceptance:** A tested restore recovers ThingsBoard data. The recovery procedure is documented and repeatable.
 
 ## Phase 5 — Optional Kubernetes
+
+**Categories to unlock (optional):** `k8s` and `autoscaling` (with Horizontal Pod Autoscaler).
 
 Start this phase only after Phases 0–4 pass.
 
