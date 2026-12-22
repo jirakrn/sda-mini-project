@@ -46,10 +46,20 @@ validate_token "vm_name" "$VM_NAME" '^[a-z0-9-]+$'
 validate_token "static_ip" "$STATIC_IP" '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
 validate_token "pg_password_secret_id" "$SECRET_ID" '^[a-zA-Z0-9_-]+$'
 validate_token "enable_tls" "$ENABLE_TLS" '^(true|false)$'
-validate_token "domain_name" "$DOMAIN_NAME" '^[a-zA-Z0-9.-]+$'
+validate_token "domain_name" "$DOMAIN_NAME" '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
 if [[ -n "$TLS_EMAIL" && ! "$TLS_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
   echo "Invalid value for tls_email: ${TLS_EMAIL}" >&2
   exit 1
+fi
+if [[ "$ENABLE_TLS" == "true" && -z "$TLS_EMAIL" ]]; then
+  echo "WARNING: tls_email is empty. Let's Encrypt will not send certificate expiry warnings." >&2
+  if [[ "${ALLOW_NO_TLS_EMAIL:-}" != "yes" ]]; then
+    echo "Set tls_email in terraform/terraform.tfvars or set ALLOW_NO_TLS_EMAIL=yes to continue." >&2
+    exit 1
+  fi
+fi
+if [[ "$ENABLE_TLS" != "true" ]]; then
+  echo "WARNING: enable_tls is false. HTTP and plain MQTT traffic are not encrypted." >&2
 fi
 
 if [[ -n "${REPO_URL:-}" ]]; then
@@ -196,8 +206,8 @@ fi
 # Write the Compose environment file with owner-only read/write permissions (0600).
 (
   umask 077
-  printf 'TB_PG_PASSWORD=%s\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\n' \
-    "$pg_password" "$VM_HTTP_PORT" "$VM_MQTT_PORT" > "${APP_DIR}/.env.tmp"
+  printf 'TB_PG_PASSWORD=%s\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\nDOMAIN_NAME=%s\n' \
+    "$pg_password" "$VM_HTTP_PORT" "$VM_MQTT_PORT" "$DOMAIN_NAME" > "${APP_DIR}/.env.tmp"
   mv "${APP_DIR}/.env.tmp" "${APP_DIR}/.env"
 )
 unset pg_password
@@ -205,6 +215,12 @@ unset pg_password
 # Start PostgreSQL, initialize the ThingsBoard database if needed, and start ThingsBoard.
 cd "$APP_DIR"
 if [[ "$ENABLE_TLS" == "true" ]]; then
+  compose_ver="$(docker compose version --short | sed 's/^v//')"
+  if ! printf '%s\n%s\n' "2.24.0" "$compose_ver" | sort -V -C; then
+    echo "Docker Compose v2.24.0+ is required for !override (found ${compose_ver})." >&2
+    exit 1
+  fi
+
   if ! command -v certbot >/dev/null 2>&1; then
     echo "Installing certbot..."
     apt-get install -y -qq certbot
@@ -216,6 +232,13 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
   if [[ "$(docker compose -f compose.yaml -f compose.cloud.yaml exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]]; then
     echo "Initializing the ThingsBoard database..."
     docker compose -f compose.yaml -f compose.cloud.yaml run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO="$LOAD_DEMO" thingsboard
+  fi
+
+  # Verify ThingsBoard ports are bound strictly to loopback before exposing Nginx.
+  tb_ports="$(docker compose -f compose.yaml -f compose.cloud.yaml config | awk '/^  thingsboard:/,/^  [a-z]/' | grep -E 'host_ip:|published:' || true)"
+  if echo "$tb_ports" | grep -q 'host_ip: 0\.0\.0\.0'; then
+    echo "Refusing to start: plain ThingsBoard ports would bind to 0.0.0.0." >&2
+    exit 1
   fi
 
   # Obtain a Let's Encrypt certificate if not present yet.
@@ -230,10 +253,24 @@ if [[ "$ENABLE_TLS" == "true" ]]; then
     fi
   fi
 
-  # Render the Nginx TLS configuration template for DOMAIN_NAME.
-  sed "s/\${DOMAIN_NAME}/${DOMAIN_NAME}/g" proxy/nginx.conf.template > proxy/nginx.conf
+  # Render proxy/nginx.conf safely without sed interpolation.
+  DOMAIN_NAME="$DOMAIN_NAME" python3 - <<'PY_EOF'
+import os
+from pathlib import Path
+
+domain = os.environ["DOMAIN_NAME"]
+template = Path("proxy/nginx.conf.template").read_text(encoding="utf-8")
+Path("proxy/nginx.conf").write_text(template.replace("${DOMAIN_NAME}", domain), encoding="utf-8")
+PY_EOF
 
   docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
+
+  # Install daily certificate renewal via webroot and reload Nginx on renewal.
+  cat >/etc/cron.d/sda-certbot-renew <<CRON_EOF
+0 3 * * * root certbot renew --webroot -w /var/www/certbot --quiet --deploy-hook "docker compose -f ${APP_DIR}/compose.yaml -f ${APP_DIR}/compose.cloud.yaml exec -T nginx nginx -s reload"
+CRON_EOF
+  chmod 644 /etc/cron.d/sda-certbot-renew
+
   INTERNAL_HTTP_PORT="8080"
 else
   make LOAD_DEMO="$LOAD_DEMO" up

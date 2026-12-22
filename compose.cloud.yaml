@@ -1,6 +1,7 @@
 # Cloud TLS overlay for Phase 3.
 # Use with: docker compose -f compose.yaml -f compose.cloud.yaml up -d
 # Keeps local compose.yaml unchanged for laptop development.
+# Requires Docker Compose v2.24.0+ for !override support.
 
 services:
   thingsboard:
@@ -19,6 +20,7 @@ services:
       - "8883:8883"
     volumes:
       - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /etc/letsencrypt/live/${DOMAIN_NAME}:/etc/letsencrypt/live/${DOMAIN_NAME}:ro
+      - /etc/letsencrypt/archive/${DOMAIN_NAME}:/etc/letsencrypt/archive/${DOMAIN_NAME}:ro
       - /var/www/certbot:/var/www/certbot:ro
     restart: unless-stopped

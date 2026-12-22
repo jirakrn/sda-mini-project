@@ -111,9 +111,17 @@ variable "enable_tls" {
 }
 
 variable "domain_name" {
-  description = "Optional custom domain name. When empty and enable_tls is true, Terraform uses <static-ip>.sslip.io."
+  description = "Custom domain name for TLS certificates. When empty and enable_tls is true, Terraform uses <static-ip>.sslip.io (shared domain subject to Let's Encrypt rate limits)."
   type        = string
   default     = ""
+
+  validation {
+    condition = (
+      var.domain_name == "" ||
+      can(regex("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$", var.domain_name))
+    )
+    error_message = "domain_name must be empty or a valid fully qualified domain name."
+  }
 }
 
 variable "tls_email" {

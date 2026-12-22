@@ -10,37 +10,64 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
+def active_lines(path: Path) -> str:
+    """Return non-empty, non-comment lines from a configuration file."""
+    return "\n".join(
+        line
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
 class SecurityConfigTest(unittest.TestCase):
-    def test_nginx_template_enforces_tls_and_redirect(self):
-        template = (ROOT / "proxy" / "nginx.conf.template").read_text(encoding="utf-8")
-        self.assertIn("return 301 https://$host$request_uri;", template)
-        self.assertIn("ssl_protocols       TLSv1.2 TLSv1.3;", template)
-        self.assertIn("Strict-Transport-Security", template)
-        self.assertIn("X-Content-Type-Options", template)
-        self.assertIn("X-Frame-Options", template)
-        self.assertIn("listen 8883 ssl;", template)
-        self.assertIn("server thingsboard:1883;", template)
+    def test_nginx_template_enforces_tls_headers_and_limits(self):
+        cfg = active_lines(ROOT / "proxy" / "nginx.conf.template")
+        self.assertIn("return 301 https://$host$request_uri;", cfg)
+        self.assertIn("ssl_protocols       TLSv1.2 TLSv1.3;", cfg)
+        self.assertIn("ssl_session_tickets off;", cfg)
+        self.assertNotIn("ssl_prefer_server_ciphers on;", cfg)
+        self.assertIn("ssl_ciphers", cfg)
+        self.assertIn("proxy_set_header X-Forwarded-For $remote_addr;", cfg)
+        self.assertNotIn("$proxy_add_x_forwarded_for", cfg)
+        self.assertIn("Strict-Transport-Security", cfg)
+        self.assertIn("X-Content-Type-Options", cfg)
+        self.assertIn("X-Frame-Options", cfg)
+        self.assertIn("Content-Security-Policy", cfg)
+        self.assertIn("listen 8883 ssl;", cfg)
+        self.assertIn("shared:STREAM_SSL:10m;", cfg)
+        self.assertIn("limit_conn mqtt_conn 20;", cfg)
+        self.assertIn("server thingsboard:1883;", cfg)
 
-    def test_cloud_compose_hides_plain_thingsboard_ports(self):
-        cloud_compose = (ROOT / "compose.cloud.yaml").read_text(encoding="utf-8")
-        self.assertIn('"127.0.0.1:8080:8080"', cloud_compose)
-        self.assertIn('"127.0.0.1:1883:1883"', cloud_compose)
-        self.assertIn('"80:80"', cloud_compose)
-        self.assertIn('"443:443"', cloud_compose)
-        self.assertIn('"8883:8883"', cloud_compose)
-        self.assertIn("/etc/letsencrypt:/etc/letsencrypt:ro", cloud_compose)
+    def test_cloud_compose_scopes_mounts_and_hides_plain_ports(self):
+        cfg = active_lines(ROOT / "compose.cloud.yaml")
+        self.assertIn('"127.0.0.1:8080:8080"', cfg)
+        self.assertIn('"127.0.0.1:1883:1883"', cfg)
+        self.assertIn('"80:80"', cfg)
+        self.assertIn('"443:443"', cfg)
+        self.assertIn('"8883:8883"', cfg)
+        self.assertIn("/etc/letsencrypt/live/${DOMAIN_NAME}:/etc/letsencrypt/live/${DOMAIN_NAME}:ro", cfg)
+        self.assertIn("/etc/letsencrypt/archive/${DOMAIN_NAME}:/etc/letsencrypt/archive/${DOMAIN_NAME}:ro", cfg)
+        self.assertNotIn("- /etc/letsencrypt:/etc/letsencrypt:ro", cfg)
 
-    def test_terraform_closes_plain_mqtt_when_tls_enabled(self):
-        main_tf = (ROOT / "terraform" / "main.tf").read_text(encoding="utf-8")
-        variables_tf = (ROOT / "terraform" / "variables.tf").read_text(encoding="utf-8")
+    def test_terraform_defaults_fail_closed_and_use_tls(self):
+        main_tf = active_lines(ROOT / "terraform" / "main.tf")
+        variables_tf = active_lines(ROOT / "terraform" / "variables.tf")
         self.assertIn('mqtt_ports       = var.enable_tls ? ["8883"] : ["1883", "8883"]', main_tf)
         self.assertIn('variable "enable_tls"', variables_tf)
-        self.assertIn('default     = true', variables_tf)
+        self.assertIn("default     = true", variables_tf)
+        self.assertNotIn('default     = ["0.0.0.0/0"]', variables_tf)
+
+    def test_deploy_script_configures_renewal_and_strict_domain_check(self):
+        deploy = (ROOT / "scripts" / "deploy").read_text(encoding="utf-8")
+        self.assertIn("/etc/cron.d/sda-certbot-renew", deploy)
+        self.assertIn("certbot renew --webroot", deploy)
+        self.assertIn("ALLOW_NO_TLS_EMAIL", deploy)
+        self.assertIn("Docker Compose v2.24.0+", deploy)
 
 
 @unittest.skipUnless(
@@ -51,7 +78,7 @@ class LiveSecurityTest(unittest.TestCase):
     def setUp(self):
         self.https_url = os.environ["TB_SECURITY_URL"].rstrip("/")
         self.http_url = self.https_url.replace("https://", "http://", 1)
-        self.customer_user = os.environ.get("TB_CUSTOMER_USER", "customer@thingsboard.org")
+        self.customer_user = os.environ.get("TB_CUSTOMER_USER", "")
         self.customer_password = os.environ.get("TB_CUSTOMER_PASSWORD", "")
 
     def test_http_redirects_to_https(self):
@@ -69,8 +96,10 @@ class LiveSecurityTest(unittest.TestCase):
             self.assertEqual(response.status, 200)
 
     def test_customer_role_cannot_create_devices(self):
-        if not self.customer_password:
-            self.skipTest("Set TB_CUSTOMER_PASSWORD to verify Customer role restrictions.")
+        if not self.customer_user or not self.customer_password:
+            self.skipTest(
+                "Set TB_CUSTOMER_USER and TB_CUSTOMER_PASSWORD to verify Customer role restrictions."
+            )
 
         login_req = urllib.request.Request(
             self.https_url + "/api/auth/login",
