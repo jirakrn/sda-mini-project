@@ -36,13 +36,28 @@ output "pg_password_secret_id" {
 }
 
 output "web_endpoint" {
-  description = "HTTP endpoint for ThingsBoard in Phase 1."
-  value       = "http://${google_compute_address.vm_ip.address}"
+  description = "Web endpoint for ThingsBoard (HTTPS when enable_tls is true)."
+  value       = var.enable_tls ? "https://${local.effective_domain}" : "http://${google_compute_address.vm_ip.address}"
 }
 
 output "mqtt_endpoint" {
-  description = "MQTT endpoint for ThingsBoard in Phase 1."
-  value       = "${google_compute_address.vm_ip.address}:1883"
+  description = "MQTT endpoint for ThingsBoard (port 8883 with TLS when enable_tls is true)."
+  value       = var.enable_tls ? "${local.effective_domain}:8883" : "${google_compute_address.vm_ip.address}:1883"
+}
+
+output "enable_tls" {
+  description = "Whether HTTPS and MQTT over TLS are enabled on the VM."
+  value       = var.enable_tls
+}
+
+output "domain_name" {
+  description = "Domain name configured for TLS certificates."
+  value       = local.effective_domain
+}
+
+output "tls_email" {
+  description = "Email address for Let's Encrypt registration (empty if unset)."
+  value       = var.tls_email
 }
 
 output "ssh_command" {

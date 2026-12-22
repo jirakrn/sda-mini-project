@@ -103,3 +103,21 @@ variable "tb_base_url" {
   type        = string
   default     = ""
 }
+
+variable "enable_tls" {
+  description = "Enable Nginx HTTPS (443) and MQTT over TLS (8883) on the VM."
+  type        = bool
+  default     = true
+}
+
+variable "domain_name" {
+  description = "Optional custom domain name. When empty and enable_tls is true, Terraform uses <static-ip>.sslip.io."
+  type        = string
+  default     = ""
+}
+
+variable "tls_email" {
+  description = "Optional email address for Let's Encrypt expiry notices (leave empty to register without email)."
+  type        = string
+  default     = ""
+}

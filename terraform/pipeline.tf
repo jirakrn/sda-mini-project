@@ -2,7 +2,9 @@
 # Secret Manager device token map, and Cloud Function Gen 2 ingestion service.
 
 locals {
-  tb_base_url = var.tb_base_url != "" ? var.tb_base_url : "http://${google_compute_address.vm_ip.address}"
+  tb_base_url = var.tb_base_url != "" ? var.tb_base_url : (
+    var.enable_tls ? "https://${local.effective_domain}" : "http://${google_compute_address.vm_ip.address}"
+  )
 
   fn_project_roles = toset([
     "roles/logging.logWriter",

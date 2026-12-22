@@ -11,6 +11,7 @@ terraform/*.tfstate*
 .idea/
 .terraform/
 *.pem
+proxy/nginx.conf
 .env
 .venv/
 .pixi/

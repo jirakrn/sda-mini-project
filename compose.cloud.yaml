@@ -1,0 +1,24 @@
+# Cloud TLS overlay for Phase 3.
+# Use with: docker compose -f compose.yaml -f compose.cloud.yaml up -d
+# Keeps local compose.yaml unchanged for laptop development.
+
+services:
+  thingsboard:
+    # Restrict plain HTTP and MQTT to loopback on the VM host.
+    ports: !override
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:1883:1883"
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - thingsboard
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8883:8883"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    restart: unless-stopped
