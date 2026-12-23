@@ -62,9 +62,28 @@ STATUS
 Implemented: local Docker Compose stack, Terraform VM deployment (Phase 1),
 IoT device simulator, and Google Cloud Pub/Sub ingestion pipeline (Phase 2).
 The Phase 2 end-to-end test ran against the cloud VM and dashboard, then
-cleanup started with `make destroy`. The current service uses HTTP and plain
+cleanup completed with `make destroy`. The current service uses HTTP and plain
 MQTT; do not use it for production or sensitive data. See docs/DEPLOYMENT.md
 and docs/IMPLEMENTATION_PLAN.md for details.
+
+CATEGORY CHECKLIST (Sec02(2-69) — Group 7: Docky)
+-------------------------------------------------
+
+See docs/RUBRIC.md for the full evidence table and exact steps to check each
+box in Categories I-VI.
+
+    Category I (3%)   Ready: docker, cloud function, vm (also Cloud Build/Run)
+                      Next: proxmox (run edge stack on PSU Proxmox VM)
+    Category II (3%)  Ready: terraform, yaml, git, makefile
+                      Optional: Dockerfile
+    Category III (3%) Ready: pub/sub
+                      Optional: autoscaling, load balancer, k8s
+    Category IV (3%)  Ready: IAM, Monitoring (basic)
+                      Next: alert, Backup, Snapshot (Phase 4)
+    Category V (3%)   Ready: IoTs, multithreading, parallel programming, FinOps
+                      Next: Hybrid Clouds (Phase 2b), Security & Multiusers (Phase 3)
+    Category VI (3%)  Ready: concurrency
+                      Optional: Other I-III (Secret Manager, Pixi, Locust, IAP)
 
 MEMBERS
 ------
