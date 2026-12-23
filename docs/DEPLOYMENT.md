@@ -44,7 +44,7 @@ pass, and `make destroy` removes the test resources.
 **Status:** Implemented. Component tests passed. The simulator, Mosquitto
 configuration, MQTT-to-Pub/Sub bridge, Cloud Function, and Pub/Sub Terraform
 resources are in the repository. `make test-simulator` passed 10 tests.
-`make test-phase2` passed 17 tests.
+`make test-phase2` passed 24 tests.
 
 **Cloud test:** The project recorded a successful end-to-end test from the
 simulator through Mosquitto, the bridge, Google Cloud Pub/Sub, the Cloud

@@ -5,11 +5,15 @@ import json
 import unittest
 from unittest import mock
 
-from functions.main import ingest_telemetry, post_telemetry, process_event_data
+from functions.main import ingest_telemetry, load_device_tokens, post_telemetry, process_event_data
 
 
 def make_pubsub_event(payload) -> dict:
-    raw = json.dumps(payload).encode("utf-8") if not isinstance(payload, bytes) else payload
+    raw = (
+        json.dumps(payload, allow_nan=True).encode("utf-8")
+        if not isinstance(payload, bytes)
+        else payload
+    )
     return {"message": {"data": base64.b64encode(raw).decode("ascii")}}
 
 
@@ -129,6 +133,51 @@ class TelemetryFunctionTest(unittest.TestCase):
         )
         self.assertFalse(ok)
         self.assertEqual(sent, [])
+
+    def test_invalid_edge_values_are_dropped(self):
+        bad_cases = [
+            {"device": "", "ts": 1734500000, "temperature": 25.0, "humidity": 50.0, "battery": 80},
+            {"device": 123, "ts": 1734500000, "temperature": 25.0, "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": -5, "temperature": 25.0, "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": True, "temperature": 25.0, "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": float("inf"), "temperature": 25.0, "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": 1734500000, "temperature": True, "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": 1734500000, "temperature": float("nan"), "humidity": 50.0, "battery": 80},
+            {"device": "sensor-01", "ts": 1734500000, "temperature": 25.0, "humidity": float("inf"), "battery": 80},
+        ]
+        for payload in bad_cases:
+            with self.subTest(payload=payload):
+                sent = []
+                ok = process_event_data(
+                    make_pubsub_event(payload),
+                    base_url=self.base_url,
+                    raw_tokens=self.tokens,
+                    sender=sent.append,
+                )
+                self.assertFalse(ok)
+                self.assertEqual(sent, [])
+
+    def test_load_device_tokens_ignores_null_and_rejects_bad_json(self):
+        tokens = load_device_tokens(json.dumps({"sensor-01": "tok-1", "sensor-02": None, "sensor-03": "  "}))
+        self.assertEqual(tokens, {"sensor-01": "tok-1"})
+        with self.assertRaises(RuntimeError):
+            load_device_tokens("{bad-json")
+        with self.assertRaises(RuntimeError):
+            load_device_tokens('["not-an-object"]')
+
+    def test_missing_base_url_raises_runtime_error(self):
+        event = make_pubsub_event(
+            {
+                "device": "sensor-01",
+                "ts": 1734500000,
+                "temperature": 25.0,
+                "humidity": 50.0,
+                "battery": 80,
+            }
+        )
+        with mock.patch.dict("os.environ", {"TB_BASE_URL": ""}, clear=False):
+            with self.assertRaises(RuntimeError):
+                process_event_data(event, base_url=None, raw_tokens=self.tokens, sender=lambda *_: 200)
 
     def test_api_http_error_raises_runtime_error(self):
         error = mock.MagicMock()

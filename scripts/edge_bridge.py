@@ -4,6 +4,7 @@
 import base64
 import json
 import logging
+import math
 import os
 import subprocess
 import time
@@ -13,6 +14,11 @@ import urllib.request
 import paho.mqtt.client as mqtt
 
 REQUIRED_FIELDS = ("device", "ts", "temperature", "humidity", "battery")
+NUMERIC_FIELDS = ("temperature", "humidity", "battery")
+
+
+class PubSubAuthError(RuntimeError):
+    """Raised when Google Cloud Pub/Sub rejects an OAuth bearer token (HTTP 401)."""
 
 
 class TokenCache:
@@ -22,6 +28,11 @@ class TokenCache:
         self._token: str | None = None
         self._expires_at: float = 0.0
         self._ttl_seconds = ttl_seconds
+
+    def invalidate(self) -> None:
+        """Clear the cached OAuth token so the next call fetches a fresh token."""
+        self._token = None
+        self._expires_at = 0.0
 
     def get_token(self) -> str:
         env_token = os.environ.get("PUBSUB_ACCESS_TOKEN", "").strip()
@@ -60,6 +71,19 @@ def parse_telemetry_message(raw_payload: bytes) -> dict:
     missing = [field for field in REQUIRED_FIELDS if field not in payload]
     if missing:
         raise ValueError(f"Missing required fields: {', '.join(missing)}")
+
+    device = payload["device"]
+    if not isinstance(device, str) or not device.strip():
+        raise ValueError("Field 'device' must be a non-empty string.")
+
+    ts = payload["ts"]
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts) or ts <= 0:
+        raise ValueError("Field 'ts' must be a positive finite epoch timestamp.")
+
+    for field in NUMERIC_FIELDS:
+        value = payload[field]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"Field '{field}' must be a finite number.")
 
     return payload
 
@@ -101,9 +125,30 @@ def publish_to_pubsub(
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
+        error.close()
+        if error.code == 401:
+            raise PubSubAuthError(f"Pub/Sub API rejected token (HTTP 401): {detail}") from error
         raise RuntimeError(f"Pub/Sub API returned HTTP {error.code}: {detail}") from error
     except urllib.error.URLError as error:
         raise RuntimeError(f"Pub/Sub API request failed: {error.reason}") from error
+
+
+def publish_with_auth_retry(
+    project_id: str,
+    topic_name: str,
+    payload: dict,
+    token_cache: TokenCache,
+    publisher=publish_to_pubsub,
+) -> dict:
+    """Publish to Pub/Sub and retry once with a fresh token after HTTP 401."""
+    token = token_cache.get_token()
+    try:
+        return publisher(project_id, topic_name, payload, token)
+    except PubSubAuthError:
+        logging.warning("Pub/Sub rejected cached token; refreshing token and retrying once.")
+        token_cache.invalidate()
+        fresh_token = token_cache.get_token()
+        return publisher(project_id, topic_name, payload, fresh_token)
 
 
 def main() -> None:
@@ -128,6 +173,15 @@ def main() -> None:
         logging.info("Connected to edge broker %s:%s, subscribing to %s", mqtt_host, mqtt_port, mqtt_topic)
         client.subscribe(mqtt_topic, qos=1)
 
+    def on_disconnect(_client, _userdata, _disconnect_flags, reason_code, _properties=None):
+        if reason_code != 0:
+            logging.warning("Disconnected from edge broker (code %s); will retry.", reason_code)
+        else:
+            logging.info("Disconnected from edge broker.")
+
+    def on_connect_fail(_client, _userdata):
+        logging.warning("Failed to reach edge broker %s:%s; retrying.", mqtt_host, mqtt_port)
+
     def on_message(_client, _userdata, message):
         try:
             payload = parse_telemetry_message(message.payload)
@@ -140,14 +194,15 @@ def main() -> None:
             return
 
         try:
-            token = token_cache.get_token()
-            result = publish_to_pubsub(project_id, pubsub_topic, payload, token)
+            result = publish_with_auth_retry(project_id, pubsub_topic, payload, token_cache)
             logging.info("Published device=%s messageIds=%s", payload["device"], result.get("messageIds"))
         except Exception as error:
             logging.error("Failed to publish to Pub/Sub: %s", error)
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.on_connect = on_connect
+    client.on_disconnect = on_disconnect
+    client.on_connect_fail = on_connect_fail
     client.on_message = on_message
     client.connect(mqtt_host, mqtt_port, keepalive=30)
     client.loop_forever()

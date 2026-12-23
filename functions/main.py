@@ -3,6 +3,7 @@
 import base64
 import json
 import logging
+import math
 import os
 import urllib.error
 import urllib.request
@@ -50,14 +51,14 @@ def validate_telemetry(payload: dict) -> tuple[str, dict]:
         raise ValueError("Field 'device' must be a non-empty string.")
 
     ts = payload["ts"]
-    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
-        raise ValueError("Field 'ts' must be a positive epoch timestamp.")
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts) or ts <= 0:
+        raise ValueError("Field 'ts' must be a positive finite epoch timestamp.")
 
     values = {}
     for field in NUMERIC_FIELDS:
         value = payload[field]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"Field '{field}' must be a number.")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"Field '{field}' must be a finite number.")
         values[field] = value
 
     # Convert Unix seconds to milliseconds when needed by ThingsBoard.
@@ -75,7 +76,11 @@ def load_device_tokens(raw_tokens: str | None = None) -> dict[str, str]:
 
     if not isinstance(parsed, dict):
         raise RuntimeError("TB_DEVICE_TOKENS must be a JSON object.")
-    return {str(k): str(v) for k, v in parsed.items() if str(v).strip()}
+    return {
+        k: v
+        for k, v in parsed.items()
+        if isinstance(k, str) and isinstance(v, str) and v.strip()
+    }
 
 
 def post_telemetry(base_url: str, access_token: str, body: dict, timeout: int = 10) -> int:

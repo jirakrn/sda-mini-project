@@ -151,6 +151,8 @@ resource "google_cloudfunctions2_function" "telemetry_ingest" {
     }
   }
 
+  # Keep retry_policy = RETRY_POLICY_DO_NOT_RETRY to avoid retry storms without a DLQ.
+  # Trade-off: transient ThingsBoard outages drop affected messages.
   event_trigger {
     trigger_region        = var.region
     event_type            = "google.cloud.pubsub.topic.v1.messagePublished"

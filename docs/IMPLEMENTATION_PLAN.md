@@ -73,7 +73,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Recorded test results:**
 
-- `make test-simulator` passed 10 tests. `make test-phase2` passed 17 tests (`test_configure_access.py` 5, `test_functions.py` 8, `test_edge_bridge.py` 4).
+- `make test-simulator` passed 10 tests. `make test-phase2` passed 24 tests (`test_configure_access.py` 5, `test_functions.py` 11, `test_edge_bridge.py` 8). `make test-security` passed 4 config tests (3 live tests skipped without `TB_SECURITY_URL`).
 - Local verification passed on 2026-12-23:
   - `make setup`, `docker compose config --quiet`, and `make tf-validate` passed.
   - `make test-simulator` passed 7 tests (0.566s). `make test-phase2` passed 14 tests (`test_configure_access.py` 2, `test_functions.py` 8, `test_edge_bridge.py` 4).
