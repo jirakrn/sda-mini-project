@@ -5,7 +5,9 @@ This folder holds the backup and deploy scripts.
 
 Implemented scripts:
 
-    deploy        prepare the VM and start ThingsBoard after terraform apply
+    configure_access.py  write local Terraform firewall ranges (restricted or presentation)
+    deploy               prepare the VM and start ThingsBoard after terraform apply
+    edge_bridge.py       forward telemetry JSON from the edge MQTT broker to Pub/Sub
 
 Planned scripts:
 

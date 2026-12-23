@@ -85,6 +85,7 @@ Run commands from the project root.
 ```sh
 make test
 make test-simulator
+make test-phase2
 make test-functional
 make test-load
 ```
@@ -144,7 +145,10 @@ Do not report “all tests pass” when only a smoke check ran. Name the checks 
 The following tests are not implemented yet:
 
 - Performance load profiles for a measured normal load and long soak duration.
-- Cloud Function unit tests and Pub/Sub integration tests.
+- Edge bridge `TokenCache` and `publish_to_pubsub` unit tests.
+- Local Pub/Sub emulator integration tests.
+- Cloud Function edge-case tests (`bool`, negative `ts`, `nan`/`inf`, bad token JSON, missing `TB_BASE_URL`).
+- Automated tests for `scripts/deploy`.
 - Preproduction load, stress, and soak profiles with approved limits.
 - Backup restore and service-recovery tests.
 

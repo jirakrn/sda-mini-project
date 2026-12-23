@@ -27,7 +27,7 @@ simulator sends `{device, ts, temperature, humidity, battery}` directly.
 Quick start:
 
     1. Start the local stack: `make up`
-    2. Wait until the stack checks pass: `make test`
+    2. Wait until ThingsBoard is ready: `make check`
     3. Start the simulator: `make simulate`
     4. Open the dashboard URL printed by the simulator.
 

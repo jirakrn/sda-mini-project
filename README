@@ -79,11 +79,10 @@ box in Categories I-VI.
     Category III (3%) Ready: pub/sub
                       Optional: autoscaling, load balancer, k8s
     Category IV (3%)  Ready: IAM, Monitoring (basic)
-                      Next: alert, Backup, Snapshot (Phase 4)
-    Category V (3%)   Ready: IoTs, multithreading, parallel programming, FinOps
-                      Next: Hybrid Clouds (Phase 2b), Security & Multiusers (Phase 3)
-    Category VI (3%)  Ready: concurrency
-                      Optional: Other I-III (Secret Manager, Pixi, Locust, IAP)
+                      Next: alert, Backup, Snapshot (Phase 4), Security (Phase 3)
+    Category V (3%)   Ready: IoTs, multithreading, parallel programming, FinOps, concurrency
+                      Next: Hybrid Clouds (Phase 2b), Multiusers (Phase 3)
+    Category VI (3%)  Optional: Other I-III (Secret Manager, Pixi, Locust, IAP)
 
 MEMBERS
 ------

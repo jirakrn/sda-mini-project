@@ -7,6 +7,8 @@ Files:
 
     main.tf                  VPC, subnet, firewall rules, static IP, service account,
                              Secret Manager password, and Compute Engine VM
+    pipeline.tf              Pub/Sub topic, debug subscription, service accounts,
+                             device token secret, source bucket, and Cloud Function Gen 2
     variables.tf             Input variables for project, region, zone, and VM settings
     outputs.tf               IP address, secret ID, and connection endpoints
     terraform.tfvars.example Example local variable file (do not commit terraform.tfvars)

@@ -36,12 +36,12 @@ output "pg_password_secret_id" {
 }
 
 output "web_endpoint" {
-  description = "HTTP endpoint for ThingsBoard in Phase 1."
+  description = "HTTP endpoint for ThingsBoard (no TLS)."
   value       = "http://${google_compute_address.vm_ip.address}"
 }
 
 output "mqtt_endpoint" {
-  description = "MQTT endpoint for ThingsBoard in Phase 1."
+  description = "Plain MQTT endpoint for ThingsBoard (no TLS)."
   value       = "${google_compute_address.vm_ip.address}:1883"
 }
 

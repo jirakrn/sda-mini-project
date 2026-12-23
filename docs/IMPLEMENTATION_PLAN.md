@@ -59,7 +59,7 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Status:** Implemented and tested from the cloud test host. The required PSU Proxmox edge-host test remains outstanding.
 
-**Categories unlocked:** `cloud function`, `Cloud Build/Cloud Run`, `pub/sub`, `Monitoring`, `IoTs`, `multithreading`, `parallel programming`, `concurrency` (Category I, III, IV, V, and VI). Phase 2b on the PSU Proxmox VM unlocks `proxmox` and full `Hybrid Clouds` (Category I and V).
+**Categories unlocked:** `cloud function`, `Cloud Build/Cloud Run`, `pub/sub`, `Monitoring`, `IoTs`, `multithreading`, `parallel programming`, `concurrency` (Category I, III, IV, and V). Phase 2b on the PSU Proxmox VM unlocks `proxmox` and full `Hybrid Clouds` (Category I and V).
 
 **Scope:** Send simulator messages through Google Cloud Pub/Sub to ThingsBoard.
 
@@ -74,6 +74,19 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 **Recorded test results:**
 
 - `make test-simulator` passed 7 tests. `make test-phase2` passed 14 tests.
+- Local verification passed on 2026-12-23:
+  - `make setup`, `docker compose config --quiet`, and `make tf-validate` passed.
+  - `make test-simulator` passed 7 tests (0.566s). `make test-phase2` passed 14 tests (`test_configure_access.py` 2, `test_functions.py` 8, `test_edge_bridge.py` 4).
+  - `make test` passed (49s) and stopped local containers.
+  - `make test-functional` passed (2m56s: `test_api.py` 3 tests in 0.721s, `test_stack.py` 4 tests in 123.338s). It removed the temporary stack and volumes and stopped the normal stack containers.
+  - `make test-load` passed (1m1s: Locust 2.44.4, 9 requests, 0% failures, avg 19 ms, p95 42 ms).
+  - `simulator --dry-run --count 2` passed (3 devices, 6 messages, 0 errors).
+  - `make up && make check && SIMULATOR_COUNT=3 SIMULATOR_INTERVAL=1 make simulate` passed (3 devices, 9 messages, 0 errors).
+- Known local gaps from 2026-12-23:
+  - `make simulate` fails with `ConnectionResetError` if run right after `make up` without waiting via `make check`.
+  - Running `eclipse-mosquitto:2` with `-p 127.0.0.1:1884:1884` failed because `edge/mosquitto.conf` binds `127.0.0.1` inside the container instead of `0.0.0.0`.
+  - The local dashboard was not visually checked in that run.
+  - The Phase 2 cloud teardown resource count is not yet recorded here (only Phase 1's 20-resource destroy is recorded above).
 - End-to-end cloud test passed using `simulator -> Mosquitto (port 1884) -> scripts/edge_bridge.py -> Google Cloud Pub/Sub -> Cloud Function Gen 2 -> ThingsBoard CE VM`.
 - The `IoT Sensor Fleet` dashboard displayed temperature, humidity, and battery data for `iot-sensor-01`, `iot-sensor-02`, and `iot-sensor-03` after updating `sda-iot-device-tokens` in Secret Manager and reloading the Cloud Function revision.
 - The test used HTTP to reach ThingsBoard. It did not test HTTPS, MQTT over TLS, Cloud Scheduler, backups, or restore.
