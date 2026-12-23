@@ -73,20 +73,18 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Recorded test results:**
 
-- `make test-simulator` passed 10 tests. `make test-phase2` passed 24 tests (`test_configure_access.py` 5, `test_functions.py` 11, `test_edge_bridge.py` 8). `make test-security` passed 4 config tests (3 live tests skipped without `TB_SECURITY_URL`).
-- Local verification passed on 2026-12-23:
-  - `make setup`, `docker compose config --quiet`, and `make tf-validate` passed.
-  - `make test-simulator` passed 7 tests (0.566s). `make test-phase2` passed 14 tests (`test_configure_access.py` 2, `test_functions.py` 8, `test_edge_bridge.py` 4).
-  - `make test` passed (49s) and stopped local containers.
-  - `make test-functional` passed (2m56s: `test_api.py` 3 tests in 0.721s, `test_stack.py` 4 tests in 123.338s). It removed the temporary stack and volumes and stopped the normal stack containers.
-  - `make test-load` passed (1m1s: Locust 2.44.4, 9 requests, 0% failures, avg 19 ms, p95 42 ms).
-  - `simulator --dry-run --count 2` passed (3 devices, 6 messages, 0 errors).
-  - `make up && make check && SIMULATOR_COUNT=3 SIMULATOR_INTERVAL=1 make simulate` passed (3 devices, 9 messages, 0 errors).
-- Known local gaps from 2026-12-23:
-  - `make simulate` fails with `ConnectionResetError` if run right after `make up` without waiting via `make check`.
-  - Running `eclipse-mosquitto:2` with `-p 127.0.0.1:1884:1884` failed because `edge/mosquitto.conf` binds `127.0.0.1` inside the container instead of `0.0.0.0`.
-  - The local dashboard was not visually checked in that run.
+- Local verification passed on 2026-12-23 after the Phase 0-3 fixes:
+  - `make setup`, `docker compose config --quiet`, `docker compose -f edge/compose.yaml config --quiet`, `DOMAIN_NAME=example.com docker compose -f compose.yaml -f compose.cloud.yaml config --quiet`, `bash -n scripts/deploy`, and `make tf-validate` passed.
+  - `make test-simulator` passed 10 tests. `make test-phase2` passed 24 tests (`test_configure_access.py` 5, `test_functions.py` 11, `test_edge_bridge.py` 8). `make test-security` passed 4 config tests (3 live tests skipped without `TB_SECURITY_URL`).
+  - `make test-load` passed after `6680f3a` (11 requests, 0% failures, avg 17 ms, p95 33 ms).
+  - `make test-functional` passed after the Phase 3 merge (`test_api.py` 3 tests in 0.471s, `test_stack.py` 4 tests in 120.330s). It removed the temporary stack and volumes and stopped the normal stack containers.
+  - `make up && SIMULATOR_COUNT=3 SIMULATOR_INTERVAL=1 make simulate && make down` passed after `6680f3a` without a separate `make check` step (3 devices, 9 messages, 0 errors).
+  - `make edge-up` -> `PUBSUB_DRY_RUN=true make edge-bridge` -> simulator (`--devices 3 --count 2`) logged all 6/6 dry-run messages with 0 errors. `make edge-down` removed the container and network.
+  - Earlier on 2026-12-23 (before `6680f3a`), `make test` passed (49s).
+- Remaining local gaps:
+  - The local dashboard was not visually checked in these runs.
   - The Phase 2 cloud teardown resource count is not yet recorded here (only Phase 1's 20-resource destroy is recorded above).
+  - No local Pub/Sub emulator integration test exists yet.
 - End-to-end cloud test passed using `simulator -> Mosquitto (port 1884) -> scripts/edge_bridge.py -> Google Cloud Pub/Sub -> Cloud Function Gen 2 -> ThingsBoard CE VM`.
 - The `IoT Sensor Fleet` dashboard displayed temperature, humidity, and battery data for `iot-sensor-01`, `iot-sensor-02`, and `iot-sensor-03` after updating `sda-iot-device-tokens` in Secret Manager and reloading the Cloud Function revision.
 - The test used HTTP to reach ThingsBoard. It did not test HTTPS, MQTT over TLS, Cloud Scheduler, backups, or restore.
