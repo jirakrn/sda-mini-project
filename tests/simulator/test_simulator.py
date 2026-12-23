@@ -9,7 +9,7 @@ import urllib.parse
 
 import paho.mqtt.client as mqtt
 
-from simulator.runner import SimulatorConfig, create_mqtt_client, run_simulation
+from simulator.runner import SimulatorConfig, create_mqtt_client, resolve_targets, run_simulation
 from simulator.telemetry import SensorState, encode_payload
 from simulator.thingsboard import (
     DeviceCredentials,
@@ -242,21 +242,32 @@ class ProvisioningAndDashboardTest(unittest.TestCase):
 
 
 class _FakePublishInfo:
-    rc = mqtt.MQTT_ERR_SUCCESS
+    def __init__(self, rc=mqtt.MQTT_ERR_SUCCESS):
+        self.rc = rc
 
     def wait_for_publish(self, timeout=10.0):
         return None
 
 
 class _FakeMqttClient:
-    def __init__(self, callback_api_version, client_id=""):
+    def __init__(
+        self,
+        callback_api_version,
+        client_id="",
+        connect_rc=0,
+        publish_rcs: list[int] | None = None,
+    ):
         self.callback_api_version = callback_api_version
         self.client_id = client_id
+        self.connect_rc = connect_rc
+        self.publish_rcs = list(publish_rcs or [])
+        self.on_connect = None
         self.username = None
         self.tls_args = None
         self.connected_to = None
         self.published: list[tuple[str, str, int]] = []
         self.disconnected = False
+        self.loop_stopped = False
 
     def username_pw_set(self, username, password=None):
         self.username = username
@@ -268,17 +279,19 @@ class _FakeMqttClient:
         self.connected_to = (host, port, keepalive)
 
     def loop_start(self):
-        return None
+        if self.on_connect is not None:
+            self.on_connect(self, None, None, self.connect_rc, None)
 
     def publish(self, topic, payload, qos=0):
         self.published.append((topic, payload, qos))
-        return _FakePublishInfo()
+        rc = self.publish_rcs.pop(0) if self.publish_rcs else mqtt.MQTT_ERR_SUCCESS
+        return _FakePublishInfo(rc=rc)
 
     def disconnect(self):
         self.disconnected = True
 
     def loop_stop(self):
-        return None
+        self.loop_stopped = True
 
 
 class RunnerTest(unittest.TestCase):
@@ -360,6 +373,56 @@ class RunnerTest(unittest.TestCase):
         results = run_simulation(config)
         self.assertEqual([r.sent for r in results], [3, 3])
         self.assertTrue(all(r.errors is None for r in results))
+
+    def test_run_simulation_fails_fast_when_connack_rejected(self):
+        clients: list[_FakeMqttClient] = []
+
+        def factory(callback_api_version, client_id=""):
+            client = _FakeMqttClient(callback_api_version, client_id=client_id, connect_rc=5)
+            clients.append(client)
+            return client
+
+        targets = [DeviceCredentials("id-1", "iot-sensor-01", "tok-1")]
+        config = SimulatorConfig(devices=1, interval=0.01, count=2, mode="local")
+        results = run_simulation(config, targets=targets, client_factory=factory)
+
+        self.assertEqual(results[0].sent, 0)
+        self.assertEqual(len(results[0].errors or []), 1)
+        self.assertIn("rejected", results[0].errors[0])
+        self.assertEqual(clients[0].published, [])
+        self.assertTrue(clients[0].loop_stopped)
+
+    def test_run_simulation_stops_after_three_consecutive_publish_errors(self):
+        clients: list[_FakeMqttClient] = []
+
+        def factory(callback_api_version, client_id=""):
+            client = _FakeMqttClient(
+                callback_api_version,
+                client_id=client_id,
+                publish_rcs=[
+                    mqtt.MQTT_ERR_NO_CONN,
+                    mqtt.MQTT_ERR_SUCCESS,
+                    mqtt.MQTT_ERR_NO_CONN,
+                    mqtt.MQTT_ERR_NO_CONN,
+                    mqtt.MQTT_ERR_NO_CONN,
+                ],
+            )
+            clients.append(client)
+            return client
+
+        targets = [DeviceCredentials("id-1", "iot-sensor-01", "tok-1")]
+        config = SimulatorConfig(devices=1, interval=0.0, count=5, mode="local")
+        results = run_simulation(config, targets=targets, client_factory=factory)
+
+        self.assertEqual(results[0].sent, 1)
+        self.assertEqual(len(results[0].errors or []), 4)
+        self.assertEqual(len(clients[0].published), 5)
+        self.assertTrue(clients[0].disconnected)
+
+    def test_cloud_mode_rejects_default_credentials(self):
+        config = SimulatorConfig(devices=1, mode="cloud", tb_url="https://iot.example.com")
+        with self.assertRaises(ValueError):
+            resolve_targets(config)
 
 
 if __name__ == "__main__":

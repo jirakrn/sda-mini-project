@@ -22,6 +22,10 @@ from simulator.thingsboard import (
 )
 
 LOGGER = logging.getLogger("simulator")
+DEFAULT_TB_USER = "tenant@thingsboard.org"
+DEFAULT_TB_PASSWORD = "tenant"
+CONNECT_TIMEOUT_SECONDS = 10.0
+MAX_CONSECUTIVE_PUBLISH_ERRORS = 3
 
 
 @dataclass(frozen=True)
@@ -34,8 +38,8 @@ class SimulatorConfig:
     duration: float = 0.0
     mode: str = "local"
     tb_url: str = "http://localhost:9090"
-    tb_user: str = "tenant@thingsboard.org"
-    tb_password: str = "tenant"
+    tb_user: str = DEFAULT_TB_USER
+    tb_password: str = DEFAULT_TB_PASSWORD
     mqtt_host: str | None = None
     mqtt_port: int | None = None
     topic: str = "v1/devices/me/telemetry"
@@ -120,6 +124,14 @@ def _run_device_loop(
     if not config.dry_run:
         host = config.resolved_mqtt_host()
         port = config.resolved_mqtt_port()
+        connected = threading.Event()
+        connect_error: list[str] = []
+
+        def on_connect(_client, _userdata, _flags, reason_code, _properties=None) -> None:
+            if reason_code != 0:
+                connect_error.append(str(reason_code))
+            connected.set()
+
         client = create_mqtt_client(
             device_name=target.name,
             access_token=target.access_token or None,
@@ -127,14 +139,26 @@ def _run_device_loop(
             ca_cert=config.ca_cert,
             client_factory=client_factory,
         )
+        client.on_connect = on_connect
         try:
             client.connect(host, port, keepalive=30)
             client.loop_start()
+            if not connected.wait(timeout=CONNECT_TIMEOUT_SECONDS):
+                raise TimeoutError(
+                    f"timed out waiting for MQTT CONNACK from {host}:{port}"
+                )
+            if connect_error:
+                raise RuntimeError(f"MQTT broker rejected connection: {connect_error[0]}")
         except Exception as error:
+            try:
+                client.loop_stop()
+            except Exception:
+                pass
             result.add_error(f"connect failed: {error}")
             LOGGER.error("[%s] MQTT connect failed: %s", target.name, error)
             return
 
+    consecutive_errors = 0
     try:
         while not stop_event.is_set():
             if config.count > 0 and result.sent >= config.count:
@@ -153,6 +177,7 @@ def _run_device_loop(
                     info.wait_for_publish(timeout=10.0)
                     if info.rc != mqtt.MQTT_ERR_SUCCESS:
                         raise RuntimeError(f"MQTT publish failed with code {info.rc}")
+                    consecutive_errors = 0
                     result.sent += 1
                     LOGGER.info(
                         "[%s] sent temperature=%.2fC humidity=%.2f%% battery=%.2f%%",
@@ -162,8 +187,16 @@ def _run_device_loop(
                         reading["battery"],
                     )
                 except Exception as error:
+                    consecutive_errors += 1
                     result.add_error(str(error))
                     LOGGER.error("[%s] publish failed: %s", target.name, error)
+                    if consecutive_errors >= MAX_CONSECUTIVE_PUBLISH_ERRORS:
+                        LOGGER.error(
+                            "[%s] stopping after %d consecutive publish errors",
+                            target.name,
+                            consecutive_errors,
+                        )
+                        break
 
             if config.count > 0 and result.sent >= config.count:
                 break
@@ -206,6 +239,15 @@ def resolve_targets(config: SimulatorConfig) -> tuple[list[DeviceCredentials], s
             for index in range(1, config.devices + 1)
         ]
         return targets, None
+
+    if (
+        config.mode == "cloud"
+        and config.tb_user == DEFAULT_TB_USER
+        and config.tb_password == DEFAULT_TB_PASSWORD
+    ):
+        raise ValueError(
+            "Cloud mode requires explicit --tokens or non-default --tb-user/--tb-password credentials."
+        )
 
     token = login(config.tb_url, config.tb_user, config.tb_password)
     targets = ensure_fleet(

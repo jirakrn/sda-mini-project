@@ -1,0 +1,15 @@
+# Edge Mosquitto broker stack for local development and the PSU Proxmox VM.
+# Keeps the cloud ThingsBoard stack in compose.yaml separate from the edge host.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "127.0.0.1:1884:1884"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped

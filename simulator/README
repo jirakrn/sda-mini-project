@@ -51,12 +51,14 @@ Google Cloud VM (Phase 1):
        TB_BASE_URL=http://<STATIC_IP> make simulate
 
 The Phase 2 Pub/Sub pipeline is implemented. To send telemetry through it,
-run Mosquitto and the bridge on the edge host. Run the simulator with
-`--mode local --mqtt-host <broker-host> --mqtt-port 1884 --topic telemetry`.
-Set `GCP_PROJECT_ID` and authenticate with
+start the edge broker with `make edge-up` and run the bridge with
+`make edge-bridge`. Stop the edge broker with `make edge-down`. Run the
+simulator with `--mode local --mqtt-host 127.0.0.1 --mqtt-port 1884 --topic
+telemetry`. Set `GCP_PROJECT_ID` and authenticate with
 `gcloud auth application-default login` before you run `make edge-bridge`.
-The required PSU Proxmox edge-host test is still outstanding. The project has
-not completed end-to-end TLS security. Do not send sensitive data.
+In `--mode cloud`, pass explicit `--tokens` or non-default
+`--tb-user`/`--tb-password` credentials. The required PSU Proxmox edge-host
+test is still outstanding.
 
 Tools:
 

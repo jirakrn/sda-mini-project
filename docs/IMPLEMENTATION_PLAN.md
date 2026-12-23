@@ -69,11 +69,11 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 - Added the local edge broker configuration (`edge/mosquitto.conf`) and MQTT-to-Pub/Sub bridge (`scripts/edge_bridge.py`).
 - Added Terraform resources (`terraform/pipeline.tf`) for the `telemetry` Pub/Sub topic, debug pull subscription, least-privilege service accounts, device token secret in Secret Manager, source bucket, and Cloud Function Gen 2.
 - Added the Cloud Function (`functions/main.py`) that validates `{device, ts, temperature, humidity, battery}`, drops invalid or unknown-device messages, and forwards valid telemetry to the ThingsBoard device REST API.
-- Added unit tests (`tests/simulator/test_simulator.py`, `tests/functional/test_functions.py`, `tests/functional/test_edge_bridge.py`) and Make targets (`make test-simulator`, `make simulate`, `make test-phase2`, `make edge-bridge`).
+- Added unit tests (`tests/simulator/test_simulator.py`, `tests/test_configure_access.py`, `tests/functional/test_functions.py`, `tests/functional/test_edge_bridge.py`) and Make targets (`make test-simulator`, `make simulate`, `make test-phase2`, `make edge-up`, `make edge-down`, `make edge-bridge`).
 
 **Recorded test results:**
 
-- `make test-simulator` passed 7 tests. `make test-phase2` passed 14 tests.
+- `make test-simulator` passed 10 tests. `make test-phase2` passed 17 tests (`test_configure_access.py` 5, `test_functions.py` 8, `test_edge_bridge.py` 4).
 - Local verification passed on 2026-12-23:
   - `make setup`, `docker compose config --quiet`, and `make tf-validate` passed.
   - `make test-simulator` passed 7 tests (0.566s). `make test-phase2` passed 14 tests (`test_configure_access.py` 2, `test_functions.py` 8, `test_edge_bridge.py` 4).

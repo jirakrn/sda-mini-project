@@ -43,8 +43,8 @@ pass, and `make destroy` removes the test resources.
 
 **Status:** Implemented. Component tests passed. The simulator, Mosquitto
 configuration, MQTT-to-Pub/Sub bridge, Cloud Function, and Pub/Sub Terraform
-resources are in the repository. `make test-simulator` passed 7 tests.
-`make test-phase2` passed 14 tests.
+resources are in the repository. `make test-simulator` passed 10 tests.
+`make test-phase2` passed 17 tests.
 
 **Cloud test:** The project recorded a successful end-to-end test from the
 simulator through Mosquitto, the bridge, Google Cloud Pub/Sub, the Cloud
@@ -119,6 +119,8 @@ make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
 make simulate          Create IoT devices, build the dashboard, and send telemetry
 make test-load         Run a short HTTP smoke test, then stop containers
 make test-stress       Run an approved preproduction load test
+make edge-up           Start the local edge Mosquitto broker container
+make edge-down         Stop the local edge Mosquitto broker container
 make edge-bridge       Run the local MQTT-to-Pub/Sub bridge
 make logs              Follow ThingsBoard logs
 make ps                Show Compose service status

@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
 .PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-security test-load test-stress \
-	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-bridge
+	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm destroy edge-up edge-down edge-bridge
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -101,6 +101,12 @@ test-phase2: deps
 
 test-security: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
+
+edge-up:
+	docker compose -f edge/compose.yaml up -d
+
+edge-down:
+	docker compose -f edge/compose.yaml down
 
 edge-bridge: deps
 	pixi run --locked python scripts/edge_bridge.py
