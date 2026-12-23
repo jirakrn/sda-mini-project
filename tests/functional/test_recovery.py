@@ -236,19 +236,44 @@ class LocalDockerRecoveryTest(unittest.TestCase):
         )
         self.assertEqual(restored.stdout.strip(), marker)
 
-        # Simulate a sudden container crash and verify restart: unless-stopped recovers it.
-        subprocess.run(["docker", "kill", name], check=True, capture_output=True)
+        # Simulate an unexpected in-container process crash (not manual `docker kill`,
+        # which Docker treats as an intentional stop under `unless-stopped`).
+        subprocess.run(["docker", "exec", name, "kill", "-QUIT", "1"], check=False, capture_output=True)
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
+            restarts = subprocess.run(
+                ["docker", "inspect", "-f", "{{.RestartCount}}", name],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
             ready = subprocess.run(
                 ["docker", "exec", name, "pg_isready", "-U", "postgres", "-d", "thingsboard"],
                 capture_output=True,
                 check=False,
             )
-            if ready.returncode == 0:
+            if ready.returncode == 0 and restarts.returncode == 0 and int(restarts.stdout.strip() or "0") >= 1:
+                after_crash = subprocess.run(
+                    [
+                        "docker",
+                        "exec",
+                        name,
+                        "psql",
+                        "-U",
+                        "postgres",
+                        "-d",
+                        "thingsboard",
+                        "-tAc",
+                        "SELECT val FROM recovery_probe;",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(after_crash.stdout.strip(), marker)
                 return
             time.sleep(1)
-        self.fail("Container did not recover automatically after docker kill.")
+        self.fail("Container did not recover automatically after in-container SIGQUIT crash.")
 
 
 if __name__ == "__main__":
