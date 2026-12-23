@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-security test-load test-stress \
-	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge
+.PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-security test-phase4 test-load test-stress \
+	simulate setup-alarm backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -101,6 +101,35 @@ test-phase2: deps
 
 test-security: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
+
+test-phase4: deps
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
+
+setup-alarm: deps
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/setup_alarm.py --trigger
+
+backup:
+	./scripts/backup cloud
+
+backup-local:
+	./scripts/backup local
+
+restore-local:
+	@test "$${BACKUP_FILE:-}" != "" || { echo "Set BACKUP_FILE=backups/<file>.sql.gz before running restore-local."; exit 1; }
+	./scripts/restore "$$BACKUP_FILE"
+
+gvm-snapshot:
+	@set -eu; \
+	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
+	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
+	region="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw region)"; \
+	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
+	snap_name="$${vm_name}-manual-$$(date -u +%Y%m%d%H%M%S)"; \
+	gcloud compute disks snapshot "$$vm_name" \
+		--project="$$project_id" \
+		--zone="$$zone" \
+		--storage-location="$$region" \
+		--snapshot-names="$$snap_name"
 
 edge-up:
 	docker compose -f edge/compose.yaml up -d

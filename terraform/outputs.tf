@@ -84,3 +84,13 @@ output "device_tokens_secret_id" {
   description = "Secret Manager ID storing the JSON map of device access tokens."
   value       = google_secret_manager_secret.device_tokens.secret_id
 }
+
+output "backup_bucket" {
+  description = "Private Cloud Storage bucket storing PostgreSQL backups."
+  value       = google_storage_bucket.backups.name
+}
+
+output "snapshot_policy_name" {
+  description = "GCE daily disk snapshot resource policy attached to the VM boot disk."
+  value       = google_compute_resource_policy.vm_snapshot_schedule.name
+}

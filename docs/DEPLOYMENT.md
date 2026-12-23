@@ -126,7 +126,13 @@ make test-simulator    Run simulator component tests
 make test-functional   Check the stack, run tests, then stop containers
 make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
 make test-security     Run Phase 3 TLS config and optional live security tests
+make test-phase4       Run Phase 4 recovery/alarm config and optional Docker tests
 make simulate          Create IoT devices, build the dashboard, and send telemetry
+make setup-alarm       Attach High Temperature (> 35 C) alarm rule and trigger it
+make backup            Dump VM PostgreSQL and upload to the Cloud Storage bucket
+make backup-local      Dump local PostgreSQL to backups/
+make restore-local     Restore local PostgreSQL from BACKUP_FILE=<path>.sql.gz
+make gvm-snapshot      Take an on-demand GCE boot-disk snapshot
 make test-load         Run a short HTTP smoke test, then stop containers
 make test-stress       Run an approved preproduction load test
 make edge-up           Start the local edge Mosquitto broker container

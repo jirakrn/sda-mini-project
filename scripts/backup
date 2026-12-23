@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Dump the ThingsBoard PostgreSQL database to a compressed SQL file.
+# Supports local mode (./backups/) and cloud mode (VM -> Google Cloud Storage).
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TF_DIR="${ROOT_DIR}/terraform"
+MODE="${1:-cloud}"
+TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+FILENAME="thingsboard-${TIMESTAMP}.sql.gz"
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Missing required command: $1" >&2
+    exit 1
+  fi
+}
+
+validate_token() {
+  local name="$1"
+  local value="$2"
+  local pattern="$3"
+  if [[ -z "$value" || ! "$value" =~ $pattern ]]; then
+    echo "Invalid value for ${name}: ${value}" >&2
+    exit 1
+  fi
+}
+
+if [[ "$MODE" == "local" ]]; then
+  require_cmd docker
+  require_cmd gzip
+
+  BACKUP_DIR="${BACKUP_DIR:-${ROOT_DIR}/backups}"
+  mkdir -p "$BACKUP_DIR"
+  OUT_PATH="${BACKUP_DIR}/${FILENAME}"
+
+  echo "Creating local PostgreSQL backup at ${OUT_PATH}..."
+  (
+    umask 077
+    docker compose -f "${ROOT_DIR}/compose.yaml" exec -T postgres \
+      pg_dump -U postgres -d thingsboard --clean --if-exists \
+      | gzip -c > "${OUT_PATH}.tmp"
+    mv "${OUT_PATH}.tmp" "$OUT_PATH"
+  )
+
+  gzip -t "$OUT_PATH"
+  if [[ ! -s "$OUT_PATH" ]]; then
+    echo "Local backup file is empty: ${OUT_PATH}" >&2
+    exit 1
+  fi
+  echo "Local backup verified: ${OUT_PATH} ($(wc -c < "$OUT_PATH") bytes)"
+  exit 0
+fi
+
+if [[ "$MODE" != "cloud" ]]; then
+  echo "Usage: $0 [local|cloud]" >&2
+  exit 1
+fi
+
+require_cmd pixi
+require_cmd gcloud
+
+terraform() {
+  pixi run --locked terraform "$@"
+}
+
+PROJECT_ID="$(terraform -chdir="$TF_DIR" output -raw project_id)"
+ZONE="$(terraform -chdir="$TF_DIR" output -raw zone)"
+VM_NAME="$(terraform -chdir="$TF_DIR" output -raw vm_name)"
+BACKUP_BUCKET="$(terraform -chdir="$TF_DIR" output -raw backup_bucket)"
+
+validate_token "project_id" "$PROJECT_ID" '^[a-z][a-z0-9-]{4,28}[a-z0-9]$'
+validate_token "zone" "$ZONE" '^[a-z0-9-]+$'
+validate_token "vm_name" "$VM_NAME" '^[a-z0-9-]+$'
+validate_token "backup_bucket" "$BACKUP_BUCKET" '^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$'
+
+echo "Running PostgreSQL backup on ${VM_NAME} -> gs://${BACKUP_BUCKET}/${FILENAME}..."
+gcloud compute ssh "$VM_NAME" \
+  --project="$PROJECT_ID" \
+  --zone="$ZONE" \
+  --tunnel-through-iap \
+  --quiet \
+  --command="sudo bash -s -- '${BACKUP_BUCKET}' '${FILENAME}'" <<'REMOTE_EOF'
+set -euo pipefail
+
+BACKUP_BUCKET="$1"
+FILENAME="$2"
+TMP_FILE="$(mktemp "/tmp/${FILENAME}.XXXXXX")"
+trap 'rm -f "$TMP_FILE"' EXIT
+
+chmod 600 "$TMP_FILE"
+docker compose -f /opt/sda-mini-project/compose.yaml exec -T postgres \
+  pg_dump -U postgres -d thingsboard --clean --if-exists \
+  | gzip -c > "$TMP_FILE"
+
+gzip -t "$TMP_FILE"
+if [[ ! -s "$TMP_FILE" ]]; then
+  echo "Remote backup file is empty." >&2
+  exit 1
+fi
+
+gcloud storage cp "$TMP_FILE" "gs://${BACKUP_BUCKET}/${FILENAME}" --quiet
+echo "Uploaded gs://${BACKUP_BUCKET}/${FILENAME} ($(wc -c < "$TMP_FILE") bytes)"
+REMOTE_EOF
