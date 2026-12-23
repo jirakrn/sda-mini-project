@@ -50,6 +50,9 @@ locals {
     project    = var.name_prefix
     managed-by = "terraform"
   }
+
+  effective_domain = var.domain_name != "" ? var.domain_name : "${replace(google_compute_address.vm_ip.address, ".", "-")}.sslip.io"
+  mqtt_ports       = var.enable_tls ? ["8883"] : ["1883", "8883"]
 }
 
 # Enable required Google Cloud APIs so Terraform works in a clean project.
@@ -116,8 +119,7 @@ resource "google_compute_firewall" "allow_web" {
   }
 }
 
-# Allow MQTT (1883) and MQTT over TLS (8883) traffic to the ThingsBoard VM.
-# Restrict or remove port 1883 after Phase 3 enables TLS on port 8883.
+# Allow MQTT over TLS (8883) when TLS is enabled, or plain MQTT (1883) and 8883 otherwise.
 resource "google_compute_firewall" "allow_mqtt" {
   name          = "${var.name_prefix}-allow-mqtt"
   network       = google_compute_network.vpc.id
@@ -128,7 +130,7 @@ resource "google_compute_firewall" "allow_mqtt" {
 
   allow {
     protocol = "tcp"
-    ports    = ["1883", "8883"]
+    ports    = local.mqtt_ports
   }
 }
 

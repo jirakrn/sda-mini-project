@@ -103,3 +103,29 @@ variable "tb_base_url" {
   type        = string
   default     = ""
 }
+
+variable "enable_tls" {
+  description = "Enable Nginx HTTPS (443) and MQTT over TLS (8883) on the VM."
+  type        = bool
+  default     = true
+}
+
+variable "domain_name" {
+  description = "Custom domain name for TLS certificates. When empty and enable_tls is true, Terraform uses <static-ip>.sslip.io (shared domain subject to Let's Encrypt rate limits)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = (
+      var.domain_name == "" ||
+      can(regex("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$", var.domain_name))
+    )
+    error_message = "domain_name must be empty or a valid fully qualified domain name."
+  }
+}
+
+variable "tls_email" {
+  description = "Optional email address for Let's Encrypt expiry notices (leave empty to register without email)."
+  type        = string
+  default     = ""
+}

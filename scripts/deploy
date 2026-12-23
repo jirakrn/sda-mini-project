@@ -36,12 +36,31 @@ ZONE="$(terraform -chdir="$TF_DIR" output -raw zone)"
 VM_NAME="$(terraform -chdir="$TF_DIR" output -raw vm_name)"
 STATIC_IP="$(terraform -chdir="$TF_DIR" output -raw static_ip)"
 SECRET_ID="$(terraform -chdir="$TF_DIR" output -raw pg_password_secret_id)"
+ENABLE_TLS="$(terraform -chdir="$TF_DIR" output -raw enable_tls)"
+DOMAIN_NAME="$(terraform -chdir="$TF_DIR" output -raw domain_name)"
+TLS_EMAIL="$(terraform -chdir="$TF_DIR" output -raw tls_email)"
 
 validate_token "project_id" "$PROJECT_ID" '^[a-z][a-z0-9-]{4,28}[a-z0-9]$'
 validate_token "zone" "$ZONE" '^[a-z0-9-]+$'
 validate_token "vm_name" "$VM_NAME" '^[a-z0-9-]+$'
 validate_token "static_ip" "$STATIC_IP" '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
 validate_token "pg_password_secret_id" "$SECRET_ID" '^[a-zA-Z0-9_-]+$'
+validate_token "enable_tls" "$ENABLE_TLS" '^(true|false)$'
+validate_token "domain_name" "$DOMAIN_NAME" '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
+if [[ -n "$TLS_EMAIL" && ! "$TLS_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
+  echo "Invalid value for tls_email: ${TLS_EMAIL}" >&2
+  exit 1
+fi
+if [[ "$ENABLE_TLS" == "true" && -z "$TLS_EMAIL" ]]; then
+  echo "WARNING: tls_email is empty. Let's Encrypt will not send certificate expiry warnings." >&2
+  if [[ "${ALLOW_NO_TLS_EMAIL:-}" != "yes" ]]; then
+    echo "Set tls_email in terraform/terraform.tfvars or set ALLOW_NO_TLS_EMAIL=yes to continue." >&2
+    exit 1
+  fi
+fi
+if [[ "$ENABLE_TLS" != "true" ]]; then
+  echo "WARNING: enable_tls is false. HTTP and plain MQTT traffic are not encrypted." >&2
+fi
 
 if [[ -n "${REPO_URL:-}" ]]; then
   RESOLVED_REPO_URL="$REPO_URL"
@@ -99,7 +118,7 @@ gcloud compute ssh "$VM_NAME" \
   --zone="$ZONE" \
   --tunnel-through-iap \
   --quiet \
-  --command="sudo bash -s -- '${PROJECT_ID}' '${SECRET_ID}' '${RESOLVED_REPO_URL}' '${RESOLVED_REPO_REF}' '${VM_HTTP_PORT}' '${VM_MQTT_PORT}' '${LOAD_DEMO}'" <<'REMOTE_EOF'
+  --command="sudo bash -s -- '${PROJECT_ID}' '${SECRET_ID}' '${RESOLVED_REPO_URL}' '${RESOLVED_REPO_REF}' '${VM_HTTP_PORT}' '${VM_MQTT_PORT}' '${LOAD_DEMO}' '${ENABLE_TLS}' '${DOMAIN_NAME}' '${TLS_EMAIL}'" <<'REMOTE_EOF'
 set -euo pipefail
 
 PROJECT_ID="$1"
@@ -109,6 +128,9 @@ REPO_REF="$4"
 VM_HTTP_PORT="$5"
 VM_MQTT_PORT="$6"
 LOAD_DEMO="$7"
+ENABLE_TLS="$8"
+DOMAIN_NAME="$9"
+TLS_EMAIL="${10:-}"
 APP_DIR="/opt/sda-mini-project"
 
 # Add a 2 GB swap file so ThingsBoard installation stays stable on e2-medium (4 GB RAM).
@@ -176,27 +198,146 @@ if [[ -z "$pg_password" ]]; then
 fi
 
 # Write the Compose environment file with owner-only read/write permissions (0600).
+tb_bind_addr="127.0.0.1"
+if [[ "$ENABLE_TLS" != "true" ]]; then
+  tb_bind_addr="0.0.0.0"
+fi
 (
   umask 077
-  printf 'TB_PG_PASSWORD=%s\nTB_BIND_ADDR=0.0.0.0\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\n' \
-    "$pg_password" "$VM_HTTP_PORT" "$VM_MQTT_PORT" > "${APP_DIR}/.env.tmp"
+  printf 'TB_PG_PASSWORD=%s\nTB_BIND_ADDR=%s\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\nDOMAIN_NAME=%s\n' \
+    "$pg_password" "$tb_bind_addr" "$VM_HTTP_PORT" "$VM_MQTT_PORT" "$DOMAIN_NAME" > "${APP_DIR}/.env.tmp"
   mv "${APP_DIR}/.env.tmp" "${APP_DIR}/.env"
 )
 unset pg_password
 
 # Start PostgreSQL, initialize the ThingsBoard database if needed, wait for readiness, and verify services.
 cd "$APP_DIR"
-make LOAD_DEMO="$LOAD_DEMO" TB_HTTP_PORT="$VM_HTTP_PORT" up
+if [[ "$ENABLE_TLS" == "true" ]]; then
+  compose_ver="$(docker compose version --short | sed 's/^v//')"
+  if ! printf '%s\n%s\n' "2.24.0" "$compose_ver" | sort -V -C; then
+    echo "Docker Compose v2.24.0+ is required for !override (found ${compose_ver})." >&2
+    exit 1
+  fi
 
-echo "Remote ThingsBoard deployment checks passed."
+  if ! command -v certbot >/dev/null 2>&1; then
+    echo "Installing certbot..."
+    apt-get install -y -qq certbot
+  fi
+  mkdir -p /var/www/certbot
+
+  # Initialize database once before bringing up the TLS overlay.
+  docker compose -f compose.yaml -f compose.cloud.yaml up -d --wait postgres
+  if [[ "$(docker compose -f compose.yaml -f compose.cloud.yaml exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]]; then
+    echo "Initializing the ThingsBoard database..."
+    docker compose -f compose.yaml -f compose.cloud.yaml run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO="$LOAD_DEMO" thingsboard
+  fi
+
+  # Verify ThingsBoard ports are bound strictly to 127.0.0.1 before exposing Nginx.
+  # Stream JSON over stdin so resolved secrets never appear in process arguments.
+  docker compose -f compose.yaml -f compose.cloud.yaml config --format json | python3 -c '
+import json
+import sys
+
+config = json.load(sys.stdin)
+ports = config.get("services", {}).get("thingsboard", {}).get("ports", [])
+if not ports:
+    raise SystemExit("Refusing to start: thingsboard ports configuration is empty.")
+for entry in ports:
+    host_ip = entry.get("host_ip")
+    if host_ip != "127.0.0.1":
+        published = entry.get("published")
+        raise SystemExit(
+            f"Refusing to start: thingsboard port {published} "
+            f"binds to {host_ip!r} instead of 127.0.0.1."
+        )
+'
+
+  # Obtain a Let's Encrypt certificate if not present yet.
+  CERT_DIR="/etc/letsencrypt/live/${DOMAIN_NAME}"
+  if [[ ! -f "${CERT_DIR}/fullchain.pem" ]]; then
+    echo "Requesting TLS certificate for ${DOMAIN_NAME}..."
+    docker compose -f compose.yaml -f compose.cloud.yaml stop nginx >/dev/null 2>&1 || true
+    if [[ -n "$TLS_EMAIL" ]]; then
+      certbot certonly --standalone --non-interactive --agree-tos -m "$TLS_EMAIL" -d "$DOMAIN_NAME"
+    else
+      certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email -d "$DOMAIN_NAME"
+    fi
+  fi
+
+  # Render proxy/nginx.conf safely without sed interpolation.
+  DOMAIN_NAME="$DOMAIN_NAME" python3 - <<'PY_EOF'
+import os
+from pathlib import Path
+
+domain = os.environ["DOMAIN_NAME"]
+template = Path("proxy/nginx.conf.template").read_text(encoding="utf-8")
+Path("proxy/nginx.conf").write_text(template.replace("${DOMAIN_NAME}", domain), encoding="utf-8")
+PY_EOF
+
+  docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
+
+  # Install daily certificate renewal via webroot and log results.
+  cat >/etc/cron.d/sda-certbot-renew <<CRON_EOF
+0 3 * * * root certbot renew --webroot -w /var/www/certbot --deploy-hook "docker compose -f ${APP_DIR}/compose.yaml -f ${APP_DIR}/compose.cloud.yaml exec -T nginx sh -c 'nginx -t && nginx -s reload'" >> /var/log/sda-certbot-renew.log 2>&1
+CRON_EOF
+  chmod 644 /etc/cron.d/sda-certbot-renew
+
+  INTERNAL_HTTP_PORT="8080"
+  echo "Waiting for ThingsBoard web UI on internal port ${INTERNAL_HTTP_PORT}..."
+  ready=0
+  for _ in $(seq 1 90); do
+    if curl --fail --silent --output /dev/null "http://127.0.0.1:${INTERNAL_HTTP_PORT}/"; then
+      ready=1
+      break
+    fi
+    sleep 2
+  done
+
+  if [[ "$ready" -ne 1 ]]; then
+    echo "ThingsBoard web UI did not become ready on port ${INTERNAL_HTTP_PORT}." >&2
+    docker compose logs --tail=50 thingsboard
+    exit 1
+  fi
+
+  if ! docker compose exec -T thingsboard bash -c 'echo > /dev/tcp/127.0.0.1/1883' 2>/dev/null; then
+    echo "ThingsBoard MQTT listener is not ready on port 1883." >&2
+    exit 1
+  fi
+else
+  make LOAD_DEMO="$LOAD_DEMO" TB_HTTP_PORT="$VM_HTTP_PORT" up
+fi
+
+if [[ "$ENABLE_TLS" == "true" ]]; then
+  redirect_code="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1/" -H "Host: ${DOMAIN_NAME}" || true)"
+  if [[ "$redirect_code" != "301" && "$redirect_code" != "308" ]]; then
+    echo "Expected HTTP to HTTPS redirect, got HTTP ${redirect_code}." >&2
+    exit 1
+  fi
+  if ! curl --fail --silent --output /dev/null "https://${DOMAIN_NAME}/"; then
+    echo "HTTPS endpoint https://${DOMAIN_NAME}/ did not pass TLS verification." >&2
+    docker compose -f compose.yaml -f compose.cloud.yaml logs --tail=50 nginx
+    exit 1
+  fi
+  if ! bash -c 'echo > /dev/tcp/127.0.0.1/8883' 2>/dev/null; then
+    echo "Nginx MQTT over TLS listener is not ready on port 8883." >&2
+    exit 1
+  fi
+  echo "Remote TLS deployment checks passed for https://${DOMAIN_NAME} and mqtts://${DOMAIN_NAME}:8883."
+else
+  echo "Remote ThingsBoard deployment checks passed."
+fi
 REMOTE_EOF
 
 echo ""
 echo "Deployment complete."
-if [[ "$VM_HTTP_PORT" == "80" ]]; then
-  echo "Web UI: http://${STATIC_IP}"
+if [[ "$ENABLE_TLS" == "true" ]]; then
+  echo "Web UI:    https://${DOMAIN_NAME}"
+  echo "MQTT/TLS:  ${DOMAIN_NAME}:8883"
+elif [[ "$VM_HTTP_PORT" == "80" ]]; then
+  echo "Web UI:    http://${STATIC_IP}"
+  echo "MQTT:      ${STATIC_IP}:${VM_MQTT_PORT}"
 else
-  echo "Web UI: http://${STATIC_IP}:${VM_HTTP_PORT}"
+  echo "Web UI:    http://${STATIC_IP}:${VM_HTTP_PORT}"
+  echo "MQTT:      ${STATIC_IP}:${VM_MQTT_PORT}"
 fi
-echo "MQTT:   ${STATIC_IP}:${VM_MQTT_PORT}"
 echo "Security notice: change the default ThingsBoard account passwords at first login."

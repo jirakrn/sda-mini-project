@@ -14,6 +14,7 @@ terraform/*.tfstate*
 *.key
 *.crt
 *.pem
+proxy/nginx.conf
 .env
 .venv/
 .pixi/
