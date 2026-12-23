@@ -134,6 +134,11 @@ make apply             Apply restricted firewall changes
 make deploy            Apply changes and deploy ThingsBoard
 ACCESS_MODE=presentation make deploy  Allow public web access for a demo
 make deploy-vm         Apply access settings and update ThingsBoard
+make sync              Pull latest pushed Git branch on the VM and reload
+make rebuild           Pull latest code on the VM and recreate containers
+make gvm-up            Start the stopped Google Cloud VM
+make gvm-down          Stop the Google Cloud VM without destroying disk or IP
+make gvm-status        Show the Google Cloud VM status and external IP
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 

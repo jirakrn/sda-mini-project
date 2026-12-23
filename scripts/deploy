@@ -81,6 +81,7 @@ fi
 VM_HTTP_PORT="${VM_HTTP_PORT:-80}"
 VM_MQTT_PORT="${VM_MQTT_PORT:-1883}"
 LOAD_DEMO="${LOAD_DEMO:-true}"
+FORCE_RECREATE="${FORCE_RECREATE:-false}"
 
 validate_token "REPO_URL" "$RESOLVED_REPO_URL" '^https://[A-Za-z0-9._:/-]+$'
 validate_token "REPO_REF" "$RESOLVED_REPO_REF" '^[A-Za-z0-9._/-]+$'
@@ -91,6 +92,7 @@ if (( VM_HTTP_PORT < 1 || VM_HTTP_PORT > 65535 || VM_MQTT_PORT < 1 || VM_MQTT_PO
   exit 1
 fi
 validate_token "LOAD_DEMO" "$LOAD_DEMO" '^(true|false)$'
+validate_token "FORCE_RECREATE" "$FORCE_RECREATE" '^(true|false)$'
 
 echo "Waiting for IAP SSH access to ${VM_NAME} in ${ZONE}..."
 ssh_ready=0
@@ -118,7 +120,7 @@ gcloud compute ssh "$VM_NAME" \
   --zone="$ZONE" \
   --tunnel-through-iap \
   --quiet \
-  --command="sudo bash -s -- '${PROJECT_ID}' '${SECRET_ID}' '${RESOLVED_REPO_URL}' '${RESOLVED_REPO_REF}' '${VM_HTTP_PORT}' '${VM_MQTT_PORT}' '${LOAD_DEMO}' '${ENABLE_TLS}' '${DOMAIN_NAME}' '${TLS_EMAIL}'" <<'REMOTE_EOF'
+  --command="sudo bash -s -- '${PROJECT_ID}' '${SECRET_ID}' '${RESOLVED_REPO_URL}' '${RESOLVED_REPO_REF}' '${VM_HTTP_PORT}' '${VM_MQTT_PORT}' '${LOAD_DEMO}' '${ENABLE_TLS}' '${DOMAIN_NAME}' '${TLS_EMAIL}' '${FORCE_RECREATE}'" <<'REMOTE_EOF'
 set -euo pipefail
 
 PROJECT_ID="$1"
@@ -131,6 +133,7 @@ LOAD_DEMO="$7"
 ENABLE_TLS="$8"
 DOMAIN_NAME="$9"
 TLS_EMAIL="${10:-}"
+FORCE_RECREATE="${11:-false}"
 APP_DIR="/opt/sda-mini-project"
 
 # Add a 2 GB swap file so ThingsBoard installation stays stable on e2-medium (4 GB RAM).
@@ -275,7 +278,11 @@ template = Path("proxy/nginx.conf.template").read_text(encoding="utf-8")
 Path("proxy/nginx.conf").write_text(template.replace("${DOMAIN_NAME}", domain), encoding="utf-8")
 PY_EOF
 
-  docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
+  if [[ "$FORCE_RECREATE" == "true" ]]; then
+    docker compose -f compose.yaml -f compose.cloud.yaml up -d --force-recreate thingsboard nginx
+  else
+    docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
+  fi
   # Reload Nginx so changes to the bind-mounted proxy/nginx.conf take effect on re-deploy.
   docker compose -f compose.yaml -f compose.cloud.yaml exec -T nginx sh -c 'nginx -t && nginx -s reload'
 
@@ -307,6 +314,9 @@ CRON_EOF
     exit 1
   fi
 else
+  if [[ "$FORCE_RECREATE" == "true" ]]; then
+    docker compose up -d --force-recreate thingsboard
+  fi
   make LOAD_DEMO="$LOAD_DEMO" TB_HTTP_PORT="$VM_HTTP_PORT" up
 fi
 
