@@ -156,12 +156,6 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
   apt-get update -qq
   apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin
   systemctl enable --now docker
-else
-  if ! command -v git >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq git make curl
-  fi
 fi
 
 # Clone or update the repository on the VM.
@@ -190,30 +184,9 @@ fi
 )
 unset pg_password
 
-# Start PostgreSQL, initialize the ThingsBoard database if needed, and start ThingsBoard.
+# Start PostgreSQL, initialize the ThingsBoard database if needed, wait for readiness, and verify services.
 cd "$APP_DIR"
 make LOAD_DEMO="$LOAD_DEMO" TB_HTTP_PORT="$VM_HTTP_PORT" up
-
-echo "Waiting for ThingsBoard web UI on port ${VM_HTTP_PORT}..."
-ready=0
-for _ in $(seq 1 90); do
-  if curl --fail --silent --output /dev/null "http://127.0.0.1:${VM_HTTP_PORT}/"; then
-    ready=1
-    break
-  fi
-  sleep 2
-done
-
-if [[ "$ready" -ne 1 ]]; then
-  echo "ThingsBoard web UI did not become ready on port ${VM_HTTP_PORT}." >&2
-  docker compose logs --tail=50 thingsboard
-  exit 1
-fi
-
-if ! docker compose exec -T thingsboard bash -c 'echo > /dev/tcp/127.0.0.1/1883' 2>/dev/null; then
-  echo "ThingsBoard MQTT listener is not ready on port 1883." >&2
-  exit 1
-fi
 
 echo "Remote ThingsBoard deployment checks passed."
 REMOTE_EOF
