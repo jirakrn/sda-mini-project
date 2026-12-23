@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import subprocess
+import threading
 import time
 import unittest
 import urllib.error
@@ -137,11 +138,24 @@ class FreshStackTest(unittest.TestCase):
         key = "functional_probe"
         value = int(time.time() * 1000)
 
+        connected = threading.Event()
+        connect_errors = []
+
+        def on_connect(_client, _userdata, _flags, reason_code, _properties=None):
+            if reason_code == 0:
+                connected.set()
+            else:
+                connect_errors.append(str(reason_code))
+                connected.set()
+
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         client.username_pw_set(access_token)
+        client.on_connect = on_connect
         client.connect("127.0.0.1", self.mqtt_port, keepalive=10)
         client.loop_start()
         try:
+            self.assertTrue(connected.wait(timeout=10), "MQTT client did not connect in time")
+            self.assertEqual(connect_errors, [], f"MQTT connect failed: {connect_errors}")
             info = client.publish(
                 "v1/devices/me/telemetry", json.dumps({key: value}), qos=1
             )

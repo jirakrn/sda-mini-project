@@ -11,10 +11,15 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d thingsboard"]
       interval: 10s
       timeout: 5s
       retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   thingsboard:
     image: thingsboard/tb-node:4.3.1.9
@@ -27,11 +32,16 @@ services:
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: ${TB_PG_PASSWORD:-postgres}
     ports:
-      - "${TB_HTTP_PORT:-9090}:8080"   # web UI
-      - "${TB_MQTT_PORT:-1883}:1883"   # MQTT
+      - "${TB_BIND_ADDR:-127.0.0.1}:${TB_HTTP_PORT:-9090}:8080"   # web UI
+      - "${TB_BIND_ADDR:-127.0.0.1}:${TB_MQTT_PORT:-1883}:1883"   # MQTT
       # - "8883:8883" # MQTT over TLS, after configuring certificates
     volumes:
       - tb_data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
 volumes:

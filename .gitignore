@@ -10,6 +10,9 @@ terraform/access.auto.tfvars.json
 terraform/*.tfstate*
 .idea/
 .terraform/
+.ruff_cache/
+*.key
+*.crt
 *.pem
 .env
 .venv/

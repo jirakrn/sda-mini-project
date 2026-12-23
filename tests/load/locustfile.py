@@ -27,7 +27,10 @@ class ThingsBoardUser(HttpUser):
 @events.quitting.add_listener
 def check_result(environment, **_kwargs):
     stats = environment.stats.total
-    if stats.fail_ratio > 0.01:
+    if stats.num_requests == 0:
+        logging.error("Test failed: no requests completed")
+        environment.process_exit_code = 1
+    elif stats.fail_ratio > 0.01:
         logging.error("Test failed: request failure rate is greater than 1%%")
         environment.process_exit_code = 1
     elif stats.get_response_time_percentile(0.95) > 2000:

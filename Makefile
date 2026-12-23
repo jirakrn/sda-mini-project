@@ -22,7 +22,8 @@ up:
 		echo "Initializing the ThingsBoard database"; \
 		docker compose run --rm --no-deps -e INSTALL_TB=true -e LOAD_DEMO=$(LOAD_DEMO) thingsboard; \
 	fi; \
-	docker compose up -d thingsboard
+	docker compose up -d thingsboard; \
+	$(MAKE) check
 
 down:
 	docker compose down
@@ -36,11 +37,16 @@ ps:
 test:
 	@set -eu; \
 	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
-	$(MAKE) up; \
-	$(MAKE) check
+	$(MAKE) up
 
 check:
 	@set -eu; \
+	http_port="$${TB_HTTP_PORT:-}"; \
+	if [ -z "$$http_port" ] && [ -f .env ]; then \
+		http_port="$$(awk -F= '/^TB_HTTP_PORT=/{print $$2}' .env | tail -n 1)"; \
+	fi; \
+	http_port="$${http_port:-9090}"; \
+	base_url="http://127.0.0.1:$${http_port}"; \
 	if [ "$$(docker compose exec -T postgres psql -U postgres -d thingsboard -tAc "SELECT to_regclass('public.queue') IS NOT NULL")" != "t" ]; then \
 		echo "ThingsBoard database schema is missing"; \
 		docker compose logs --tail=50 postgres thingsboard; \
@@ -48,13 +54,13 @@ check:
 	fi; \
 	ready=0; \
 	for i in $$(seq 1 90); do \
-		if curl --fail --silent --output /dev/null http://localhost:9090/; then \
+		if curl --fail --silent --output /dev/null "$${base_url}/"; then \
 			ready=1; break; \
 		fi; \
 		sleep 2; \
 	done; \
 	if [ "$$ready" -ne 1 ]; then \
-		echo "ThingsBoard web UI did not become ready"; \
+		echo "ThingsBoard web UI did not become ready at $${base_url}/"; \
 		docker compose logs --tail=50 thingsboard; \
 		exit 1; \
 	fi; \
@@ -63,7 +69,7 @@ check:
 		docker compose logs --tail=50 thingsboard; \
 		exit 1; \
 	fi; \
-	api_status=$$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:9090/api/health || true); \
+	api_status=$$(curl --silent --output /dev/null --write-out '%{http_code}' "$${base_url}/api/health" || true); \
 	if [ "$$api_status" != "200" ] && [ "$$api_status" != "401" ]; then \
 		echo "ThingsBoard REST API health endpoint returned HTTP $$api_status"; \
 		docker compose logs --tail=50 thingsboard; \
@@ -75,7 +81,6 @@ test-functional: deps
 	@set -eu; \
 	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
 	$(MAKE) up; \
-	$(MAKE) check; \
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v; \
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
 
@@ -97,13 +102,16 @@ test-phase2: deps
 edge-bridge: deps
 	pixi run --locked python scripts/edge_bridge.py
 
-# Run a short Python-based load smoke test against the local stack.
+# Run a short Python-based load smoke test. Starts local Docker only for localhost URLs.
 test-load: deps
 	@set -eu; \
-	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
-	$(MAKE) up; \
-	$(MAKE) check; \
-	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$${TB_BASE_URL:-http://localhost:9090}" -u 1 -r 1 -t 10s --only-summary
+	target_url="$${TB_BASE_URL:-http://localhost:9090}"; \
+	case "$$target_url" in \
+		http://localhost*|http://127.0.0.1*) \
+			trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
+			$(MAKE) up ;; \
+	esac; \
+	pixi run --locked locust -f tests/load/locustfile.py --headless -H "$$target_url" -u 1 -r 1 -t 10s --only-summary
 
 # Run this target only against an approved preproduction environment.
 test-stress: test-functional

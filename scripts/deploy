@@ -184,7 +184,7 @@ fi
 # Write the Compose environment file with owner-only read/write permissions (0600).
 (
   umask 077
-  printf 'TB_PG_PASSWORD=%s\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\n' \
+  printf 'TB_PG_PASSWORD=%s\nTB_BIND_ADDR=0.0.0.0\nTB_HTTP_PORT=%s\nTB_MQTT_PORT=%s\n' \
     "$pg_password" "$VM_HTTP_PORT" "$VM_MQTT_PORT" > "${APP_DIR}/.env.tmp"
   mv "${APP_DIR}/.env.tmp" "${APP_DIR}/.env"
 )
@@ -192,7 +192,7 @@ unset pg_password
 
 # Start PostgreSQL, initialize the ThingsBoard database if needed, and start ThingsBoard.
 cd "$APP_DIR"
-make LOAD_DEMO="$LOAD_DEMO" up
+make LOAD_DEMO="$LOAD_DEMO" TB_HTTP_PORT="$VM_HTTP_PORT" up
 
 echo "Waiting for ThingsBoard web UI on port ${VM_HTTP_PORT}..."
 ready=0
