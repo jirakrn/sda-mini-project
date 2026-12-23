@@ -13,6 +13,13 @@ Files:
     outputs.tf               IP address, secret ID, and connection endpoints
     terraform.tfvars.example Example local variable file (do not commit terraform.tfvars)
 
+    TLS settings (Phase 3):
+    `enable_tls` defaults to `true`. Set `domain_name` to a real domain or
+    subdomain and set `tls_email` for Let's Encrypt notices. When `domain_name`
+    is empty, Terraform falls back to `<static-ip>.sslip.io` (shared rate
+    limits). Let's Encrypt HTTP-01 requires port 80 open to the internet
+    (`ACCESS_MODE=presentation`).
+
 Cloud deployment:
 
     1. Install gcloud and Pixi. Run make setup from the project root.

@@ -256,7 +256,8 @@ for entry in ports:
   CERT_DIR="/etc/letsencrypt/live/${DOMAIN_NAME}"
   if [[ ! -f "${CERT_DIR}/fullchain.pem" ]]; then
     echo "Requesting TLS certificate for ${DOMAIN_NAME}..."
-    docker compose -f compose.yaml -f compose.cloud.yaml stop nginx >/dev/null 2>&1 || true
+    # Free port 80 if an earlier non-TLS thingsboard or nginx container holds it.
+    docker compose -f compose.yaml -f compose.cloud.yaml stop nginx thingsboard >/dev/null 2>&1 || true
     if [[ -n "$TLS_EMAIL" ]]; then
       certbot certonly --standalone --non-interactive --agree-tos -m "$TLS_EMAIL" -d "$DOMAIN_NAME"
     else
@@ -275,6 +276,8 @@ Path("proxy/nginx.conf").write_text(template.replace("${DOMAIN_NAME}", domain), 
 PY_EOF
 
   docker compose -f compose.yaml -f compose.cloud.yaml up -d thingsboard nginx
+  # Reload Nginx so changes to the bind-mounted proxy/nginx.conf take effect on re-deploy.
+  docker compose -f compose.yaml -f compose.cloud.yaml exec -T nginx sh -c 'nginx -t && nginx -s reload'
 
   # Install daily certificate renewal via webroot and log results.
   cat >/etc/cron.d/sda-certbot-renew <<CRON_EOF
@@ -295,11 +298,11 @@ CRON_EOF
 
   if [[ "$ready" -ne 1 ]]; then
     echo "ThingsBoard web UI did not become ready on port ${INTERNAL_HTTP_PORT}." >&2
-    docker compose logs --tail=50 thingsboard
+    docker compose -f compose.yaml -f compose.cloud.yaml logs --tail=50 thingsboard
     exit 1
   fi
 
-  if ! docker compose exec -T thingsboard bash -c 'echo > /dev/tcp/127.0.0.1/1883' 2>/dev/null; then
+  if ! docker compose -f compose.yaml -f compose.cloud.yaml exec -T thingsboard bash -c 'echo > /dev/tcp/127.0.0.1/1883' 2>/dev/null; then
     echo "ThingsBoard MQTT listener is not ready on port 1883." >&2
     exit 1
   fi

@@ -81,7 +81,7 @@ test-functional: deps
 	@set -eu; \
 	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
 	$(MAKE) up; \
-	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v; \
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v; \
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
 
 test-simulator: deps

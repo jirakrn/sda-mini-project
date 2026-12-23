@@ -23,7 +23,10 @@ Deploy script behavior:
     - Clones or updates this repository in /opt/sda-mini-project.
     - Reads the PostgreSQL password from Secret Manager on the VM.
     - Writes /opt/sda-mini-project/.env with owner-only permissions (0600).
-    - Runs make up and checks the web UI and MQTT listener.
+    - With `enable_tls = true`, obtains a Let's Encrypt certificate via certbot,
+      renders `proxy/nginx.conf`, starts `compose.yaml` + `compose.cloud.yaml`,
+      reloads Nginx, installs daily renewal cron, and checks HTTPS + port 8883.
+    - With `enable_tls = false`, sets `TB_BIND_ADDR=0.0.0.0` and runs `make up`.
 
 Rules:
 

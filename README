@@ -9,13 +9,16 @@ computer. The simulator sends sensor data to the platform with MQTT.
 
 This repository holds the deployment and integration code:
 
-    terraform/    Google Cloud infrastructure code
-    simulator/    edge device simulator
-    functions/    Cloud Function source code
-    scripts/      backup and deploy scripts
-    docs/         documentation
-    compose.yaml  local ThingsBoard stack
-    Makefile      all commands start here
+    terraform/          Google Cloud infrastructure code
+    simulator/          edge device simulator
+    edge/               edge Mosquitto broker config and Compose file
+    proxy/              Nginx TLS reverse proxy template for Phase 3
+    functions/          Cloud Function source code
+    scripts/            backup and deploy scripts
+    docs/               documentation
+    compose.yaml        local ThingsBoard stack
+    compose.cloud.yaml  cloud TLS overlay for Phase 3
+    Makefile            all commands start here
 
 Read the README file in each folder for details.
 Read the documents in docs/ for the full picture.
@@ -60,11 +63,12 @@ STATUS
 ------
 
 Implemented: local Docker Compose stack, Terraform VM deployment (Phase 1),
-IoT device simulator, and Google Cloud Pub/Sub ingestion pipeline (Phase 2).
-The Phase 2 end-to-end test ran against the cloud VM and dashboard, then
-cleanup completed with `make destroy`. The current service uses HTTP and plain
-MQTT; do not use it for production or sensitive data. See docs/DEPLOYMENT.md
-and docs/IMPLEMENTATION_PLAN.md for details.
+IoT device simulator, edge Mosquitto Compose stack, Google Cloud Pub/Sub
+ingestion pipeline (Phase 2a), and Phase 3 Nginx TLS proxy code. The earlier
+Phase 2 cloud end-to-end test ran over HTTP and completed cleanup with
+`make destroy`. Live Phase 3 TLS verification and the PSU Proxmox edge test
+remain pending. See docs/DEPLOYMENT.md and docs/IMPLEMENTATION_PLAN.md for
+details.
 
 CATEGORY CHECKLIST (Sec02(2-69) — Group 7: Docky)
 -------------------------------------------------

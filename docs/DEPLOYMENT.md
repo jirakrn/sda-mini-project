@@ -116,6 +116,7 @@ make test              Check local services, then stop containers
 make test-simulator    Run simulator component tests
 make test-functional   Check the stack, run tests, then stop containers
 make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
+make test-security     Run Phase 3 TLS config and optional live security tests
 make simulate          Create IoT devices, build the dashboard, and send telemetry
 make test-load         Run a short HTTP smoke test, then stop containers
 make test-stress       Run an approved preproduction load test
