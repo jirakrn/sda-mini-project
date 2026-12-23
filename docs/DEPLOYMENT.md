@@ -74,15 +74,24 @@ Pub/Sub access.
 
 ## Phase 3 — Edge, domain, security
 
-1. Put an nginx proxy in front of ThingsBoard.
-   Add Google Cloud Load Balancing if you have a second instance.
-2. Point your domain to the static IP with Cloud DNS.
-   Use a Google-managed TLS certificate. Force HTTPS.
-   Use MQTT over TLS on port 8883.
-3. Set up IAM. Give each service account only the permissions it needs.
-   Create two ThingsBoard user accounts for the multi-user test.
+**Status:** Implemented and verified live on `iot.jirakornsukmee.com` on
+2026-12-23.
 
-**Done when:** the platform works at `https://<your-domain>` with a valid TLS certificate.
+1. `compose.cloud.yaml` and `proxy/nginx.conf.template` put Nginx in front of
+   ThingsBoard, terminating HTTPS (`443`) and MQTT over TLS (`8883`) while
+   keeping plain ports bound to `127.0.0.1`.
+2. Cloudflare DNS (`DNS only`, gray cloud) points `iot.jirakornsukmee.com`
+   to the Terraform static IP. Certbot issues and renews a Let's Encrypt
+   certificate automatically.
+3. Live checks passed: `test_security.py` passed 7/7 (HTTP-to-HTTPS `301`,
+   `HTTP/2 200` valid cert, `Customer` role HTTP `403`), `openssl s_client`
+   on port `8883` returned `Verify return code: 0 (ok)`, direct MQTTS (`8883`)
+   and Pub/Sub -> Cloud Function Gen 2 -> HTTPS ThingsBoard telemetry both
+   stored readings in ThingsBoard.
+4. Before leaving the VM online long-term or presenting, change the default
+   `sysadmin` and `tenant` passwords.
+
+**Done when:** the platform works at `https://<your-domain>` with a valid TLS certificate and verified role isolation. **Met** for `iot.jirakornsukmee.com`.
 
 ## Phase 4 — Recovery
 
@@ -144,4 +153,6 @@ make gvm-logs          Show container status and recent Nginx/ThingsBoard logs
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 
-The simulator and Phase 2 cloud pipeline are implemented. The PSU Proxmox edge test, TLS endpoint, backup, and recovery targets remain outstanding.
+Phases 0, 1, 2a, and 3 are implemented and verified live. The PSU Proxmox
+edge test (Phase 2b) and Phase 4 backup, snapshot, and alarm targets remain
+outstanding.

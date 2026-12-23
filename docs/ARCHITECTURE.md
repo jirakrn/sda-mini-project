@@ -2,15 +2,15 @@
 
 ## 1. Overview
 
-The repository implements the local ThingsBoard and PostgreSQL stack,
-Terraform deployment to a Google Cloud VM, a device simulator, an edge
-Mosquitto Compose stack, an MQTT-to-Pub/Sub bridge, a Cloud Function, and a
-Phase 3 Nginx TLS reverse proxy overlay (`compose.cloud.yaml` and `proxy/`).
-The Phase 1 VM was deployed and tested, then removed with `make destroy`.
-The Phase 2 cloud data path was also tested end to end over HTTP. The test
-record is in `docs/IMPLEMENTATION_PLAN.md`. No Google Cloud VM is running now.
-The PSU Proxmox VM edge test, live Phase 3 TLS verification, backups, and
-recovery are still required.
+The repository implements and verifies the local ThingsBoard and PostgreSQL
+stack, Terraform deployment to a Google Cloud VM, a device simulator, an edge
+Mosquitto Compose stack, an MQTT-to-Pub/Sub bridge, a Cloud Function Gen 2,
+and the Phase 3 Nginx TLS reverse proxy (`compose.cloud.yaml` and `proxy/`).
+Live HTTPS (`https://iot.jirakornsukmee.com`), MQTT over TLS (`8883`),
+Customer-role HTTP 403 isolation, and Pub/Sub -> Cloud Function -> HTTPS
+ThingsBoard ingestion passed on 2026-12-23. The test record is in
+`docs/IMPLEMENTATION_PLAN.md`. The PSU Proxmox VM edge test (Phase 2b),
+backups, snapshots, and recovery (Phase 4) remain required.
 
 This system is a hybrid cloud IoT platform.
 A device simulator at the edge sends sensor data with MQTT.
@@ -47,13 +47,14 @@ and shows dashboards to users.
   with the ThingsBoard REST API.
 - **Cloud Scheduler (planned).** It will start backup and report jobs
   at set times. No scheduler job is configured yet.
-- **Nginx TLS proxy (code ready, live test pending).** `compose.cloud.yaml`
-  and `proxy/nginx.conf.template` terminate HTTPS (443) and MQTT over TLS
-  (8883) using Let's Encrypt certificates, while keeping plain ports on
-  `127.0.0.1`. Multi-instance cloud load balancing is not configured.
-- **Domain and TLS (code ready, live test pending).** Terraform accepts
-  `enable_tls`, `domain_name`, and `tls_email`. The live certificate and
-  multi-user test have not run yet.
+- **Nginx TLS proxy (verified live).** `compose.cloud.yaml` and
+  `proxy/nginx.conf.template` terminate HTTPS (443) and MQTT over TLS (8883)
+  with Let's Encrypt certificates, while keeping plain ports on `127.0.0.1`.
+  Multi-instance cloud load balancing is not configured.
+- **Domain and TLS (verified live).** Cloudflare DNS (`DNS only`) points
+  `iot.jirakornsukmee.com` to the Terraform static IP. Let's Encrypt
+  certificate issuance, HTTPS 200, HTTP-to-HTTPS redirect, MQTT/TLS 8883,
+  and Customer-role HTTP 403 checks passed on 2026-12-23.
 
 ### 2.3 Kubernetes part (optional)
 
@@ -97,11 +98,11 @@ Cloud Scheduler starts this job. Disk snapshots protect the VM.
 
 ## 5. Security and recovery
 
-The Phase 2 cloud test used HTTP to reach ThingsBoard and plain MQTT at the
-edge. Do not use sensitive or production data on that path. Phase 3 TLS proxy
-code is merged on `main` (`compose.cloud.yaml`, `proxy/nginx.conf.template`,
-and `tests/functional/test_security.py`), but the live HTTPS and MQTT/TLS test
-has not run yet.
+Phase 3 TLS is verified live on `https://iot.jirakornsukmee.com` (`443`) and
+`iot.jirakornsukmee.com:8883` (`Verify return code: 0 (ok)`), and Cloud
+Function Gen 2 now forwards telemetry over HTTPS. Change the default
+ThingsBoard `sysadmin` and `tenant` passwords before leaving the VM online
+long-term or presenting.
 
 Terraform defines service accounts for the cloud pipeline. Review and test
 their permissions before deployment. Do not store credentials in the

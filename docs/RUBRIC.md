@@ -47,18 +47,18 @@ built, tested, and ready to show during the presentation.
 | `Monitoring` | Ready (basic) | `IoT Sensor Fleet` dashboard displays live temperature, humidity, and battery. VM and Function write logs and metrics. | Show the live dashboard and Cloud Function logs during the demo. |
 | `alert` | Partial | GCP Billing Budget Alert (`GCP - Budget`, 600 THB) is configured in the GCP Billing Console (not Terraform). No ThingsBoard alarm rule is demonstrated yet. | Add a ThingsBoard temperature or battery alarm rule and trigger it in the demo. |
 | `IAM` | Ready | Three team accounts use console-assigned project roles: one `Owner`, and two with `Editor`, `Secret Manager Admin`, and `Security Admin`. This is practical for a 3-person project, though broader than production least-privilege. Three custom Terraform service accounts (`sda-iot-vm`, `sda-iot-edge-pub`, `sda-iot-telemetry-fn`) scope workload permissions; the default Compute Engine and App Engine service accounts retain legacy `Editor` and are not used by our Terraform resources. | Capture redacted IAM and Secret Manager screenshots for the slides. |
-| `Security` | Partial (Phase 3 code ready) | Secret Manager, IAP-only SSH, OS Login, Shielded VM, IP-restricted firewall (`scripts/configure_access.py`), and merged Phase 3 Nginx TLS proxy (`compose.cloud.yaml`, `proxy/nginx.conf.template`, `tests/functional/test_security.py`) are implemented. | Run the live VM deployment with TLS (`443` and `8883`) and pass `LiveSecurityTest`. |
+| `Security` | Ready | Secret Manager, IAP-only SSH, OS Login, Shielded VM, IP-restricted MQTT firewall, and Nginx TLS proxy (`compose.cloud.yaml`, `proxy/nginx.conf.template`) verified live on `iot.jirakornsukmee.com` (`HTTP/2 200`, HSTS/CSP/headers, HTTP->HTTPS `301`, port `8883` Let's Encrypt cert `Verify return code: 0`, MQTTS + Pub/Sub HTTPS E2E passed, `test_security.py` 7/7). | Change default ThingsBoard passwords before final demo and capture screenshots. |
 
 ### Category V (3%)
 
 | Item | Status | Current evidence | Action needed to check the box |
 |---|---|---|---|
-| `Hybrid Clouds` | Partial (Phase 2b) | Local edge host to Google Cloud pipeline passed end-to-end. | Repeat the test from the PSU Proxmox VM to Google Cloud. |
-| `Multiusers` | Partial (Phase 3) | Three Google Cloud team accounts are configured in IAM. | Create and test separate ThingsBoard `Admin` and `Customer` accounts. |
+| `Hybrid Clouds` | Partial (Phase 2b) | Local edge host to Google Cloud Pub/Sub -> Cloud Function -> HTTPS ThingsBoard pipeline passed end-to-end. | Repeat the test from a PSU Proxmox VM to Google Cloud. |
+| `Multiusers` | Ready | Three Google Cloud team accounts are configured in IAM, and `test_security.py` verified ThingsBoard `Customer` role isolation (HTTP `403` on `/api/device`) live on `https://iot.jirakornsukmee.com`. | Show the IAM roles (redacted) and the `test_security.py` 403 check in the demo. |
 | `IoTs` | Ready | `simulator/` emulates three MQTT devices (`iot-sensor-01` to `iot-sensor-03`) reporting to ThingsBoard. | Run live during the presentation. |
 | `multithreading` | Ready | `simulator/runner.py` creates one Python thread per device. `make test-simulator` passed 10 tests. | Point to `simulator/runner.py` and the test output. |
 | `parallel programming` | Ready | Multiple device threads generate and send telemetry concurrently. | Run with `--devices 3` or more during the demo. |
-| `FinOps` | Ready (basic) | GCP Billing budget alert (600 THB, configured in GCP Billing Console rather than Terraform), `min_instance_count = 0`, and `make destroy` after each test run keep cost low. | Show the billing chart and budget alert screenshot in the slides. |
+| `FinOps` | Ready | GCP Billing budget alert (600 THB, configured in GCP Billing Console rather than Terraform), right-sized `e2-medium` (verified `1.6 GiB / 3.8 GiB` RAM, `768 KiB` swap), `min_instance_count = 0`, and `make gvm-down` / `make destroy` keep cost low. | Show the billing chart, budget alert, and `free -h`/`docker stats` screenshot in the slides. |
 | `concurrency` | Ready | Simulator sends from concurrent threads; Cloud Function Gen 2 handles multiple Pub/Sub messages concurrently. | Run multiple devices and show logs. |
 
 ### Category VI (3%)
@@ -72,6 +72,5 @@ built, tested, and ready to show during the presentation.
 ## Remaining priority order
 
 1. **Phase 2b (PSU Proxmox VM):** Completes `proxmox` (Category I) and full `Hybrid Clouds` (Category V).
-2. **Phase 3 (Domain, TLS, and user roles):** Completes full `Security` (Category IV), `Multiusers` (Category V), and optional `load balancer` (Category III).
-3. **Phase 4 (Backup, snapshot, and alarms):** Completes `Backup`, `Snapshot`, and `alert` (Category IV).
-4. **Presentation prep:** Fill project title and link (`https://github.com/jirakrn/sda-mini-project`) in `Sec02(2-69)` row 22. Capture screenshots for each checked item.
+2. **Phase 4 (Backup, snapshot, and alarms):** Completes `Backup`, `Snapshot`, and `alert` (Category IV).
+3. **Presentation prep:** Change default ThingsBoard passwords, tag the presentation-ready commit, fill project title and link (`https://github.com/jirakrn/sda-mini-project`) in `Sec02(2-69)` row 22, and capture redacted screenshots for each checked item.

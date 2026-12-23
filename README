@@ -62,13 +62,15 @@ shell, use `pixi run --locked COMMAND`, for example `pixi run --locked python
 STATUS
 ------
 
-Implemented: local Docker Compose stack, Terraform VM deployment (Phase 1),
-IoT device simulator, edge Mosquitto Compose stack, Google Cloud Pub/Sub
-ingestion pipeline (Phase 2a), and Phase 3 Nginx TLS proxy code. The earlier
-Phase 2 cloud end-to-end test ran over HTTP and completed cleanup with
-`make destroy`. Live Phase 3 TLS verification and the PSU Proxmox edge test
-remain pending. See docs/DEPLOYMENT.md and docs/IMPLEMENTATION_PLAN.md for
-details.
+Implemented and verified: local Docker Compose stack (Phase 0), Terraform VM
+deployment and lifecycle targets (Phase 1), IoT device simulator, edge
+Mosquitto Compose stack, Google Cloud Pub/Sub -> Cloud Function Gen 2 ->
+HTTPS ThingsBoard pipeline (Phase 2a), and live Phase 3 Nginx TLS proxy
+(`https://iot.jirakornsukmee.com`, MQTT/TLS 8883, multi-user 403 check).
+Remaining: Phase 2b PSU Proxmox edge-host test and Phase 4 backup, snapshot,
+and ThingsBoard alarm demo. Change default ThingsBoard passwords before
+leaving the VM online or presenting. See docs/DEPLOYMENT.md and
+docs/IMPLEMENTATION_PLAN.md for details.
 
 CATEGORY CHECKLIST (Sec02(2-69) — Group 7: Docky)
 -------------------------------------------------
@@ -82,10 +84,10 @@ box in Categories I-VI.
                       Optional: Dockerfile
     Category III (3%) Ready: pub/sub
                       Optional: autoscaling, load balancer, k8s
-    Category IV (3%)  Ready: IAM, Monitoring (basic)
-                      Next: alert, Backup, Snapshot (Phase 4), Security (Phase 3)
-    Category V (3%)   Ready: IoTs, multithreading, parallel programming, FinOps, concurrency
-                      Next: Hybrid Clouds (Phase 2b), Multiusers (Phase 3)
+    Category IV (3%)  Ready: IAM, Monitoring (basic), Security
+                      Next: alert, Backup, Snapshot (Phase 4)
+    Category V (3%)   Ready: Multiusers, IoTs, multithreading, parallel programming, FinOps, concurrency
+                      Next: Hybrid Clouds (Phase 2b)
     Category VI (3%)  Optional: Other I-III (Secret Manager, Pixi, Locust, IAP)
 
 MEMBERS

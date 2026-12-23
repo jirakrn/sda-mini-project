@@ -96,18 +96,24 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 ## Phase 3 — Domain and access security
 
-**Categories to unlock:** Full `Security`, `Multiusers`, and `load balancer` (if Nginx or Google Cloud Load Balancing is configured).
+**Status:** Implemented and verified live on `iot.jirakornsukmee.com` (2026-12-23). Change default ThingsBoard `sysadmin`/`tenant` passwords before final presentation.
+
+**Categories unlocked:** `Security` (Category IV) and `Multiusers` (Category V).
 
 **Scope:** Provide secure user and device access.
 
-**Tasks:**
+**Implemented & verified (2026-12-23):**
 
-- Configure the domain, HTTPS, and MQTT over TLS.
-- Restrict firewall rules and service account permissions to required access.
-- Create user roles and test access with separate accounts.
-- Keep certificates, passwords, and tokens out of the repository.
+- Merged and hardened `compose.cloud.yaml`, `proxy/nginx.conf.template` (TLS 1.2/1.3, HSTS/CSP/XFO/nosniff, split auth rate limits, IPv4-only listeners, `${DOMAIN_NAME}` 301 redirect, MQTT/TLS `8883` stream proxy), and Certbot daily webroot renewal cron.
+- Pointed Cloudflare DNS (`iot.jirakornsukmee.com`, `DNS only` / gray cloud) to the Terraform static IP and deployed with `ACCESS_MODE=presentation make deploy`.
+- `curl -sS -I https://iot.jirakornsukmee.com/` returned `HTTP/2 200` with security headers and hidden Nginx version.
+- `TB_SECURITY_URL=https://iot.jirakornsukmee.com` `test_security.py` passed **7/7** (0 skipped): HTTP-to-HTTPS `301`, valid Let's Encrypt cert, `Customer` role (`customer@thingsboard.org`) blocked with HTTP `403` on `/api/device`, plus all 4 config tests.
+- `openssl s_client -connect iot.jirakornsukmee.com:8883` returned `Verify return code: 0 (ok)` (`CN=iot.jirakornsukmee.com`, issuer Let's Encrypt).
+- Direct MQTTS (`8883`) telemetry publish and HTTPS REST read-back passed for `iot-sensor-01` (`temp=22.7`, `hum=62.81`, `bat=96.4`); `allow_mqtt` verified blocking unallowed egress IPs (note: campus multi-WAN NAT rotates egress IPs, so `/32` MQTTS rules can drop direct connections while the Pub/Sub HTTPS path is unaffected).
+- Synced `iot-sensor-01..03` tokens to Secret Manager (`sda-iot-device-tokens` version 2) and verified **Pub/Sub -> Cloud Function Gen 2 (`sda-iot-telemetry-ingest`) -> `https://iot.jirakornsukmee.com`** end-to-end for all 3 devices (`31.11/51.11/91.11`, `32.22/52.22/92.22`, `33.33/53.33/93.33`).
+- Verified VM resource usage on `e2-medium` (`1.6 GiB / 3.8 GiB` RAM used, `2.2 GiB` available, `768 KiB` swap, load `0.15`) and fixed missing `restart: unless-stopped` on `postgres` (`53fc161`) caught during `make gvm-down`/`gvm-up`.
 
-**Acceptance:** Web and device traffic use the required TLS connections. Tests confirm that each account has only its intended access.
+**Acceptance:** Web and device traffic use valid TLS connections, and role isolation blocks `Customer` device creation with HTTP `403`. **Met** for `iot.jirakornsukmee.com` (change default ThingsBoard passwords before final presentation).
 
 ## Phase 4 — Backup and recovery
 
