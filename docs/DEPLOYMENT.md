@@ -139,6 +139,8 @@ make rebuild           Pull latest code on the VM and recreate containers
 make gvm-up            Start the stopped Google Cloud VM
 make gvm-down          Stop the Google Cloud VM without destroying disk or IP
 make gvm-status        Show the Google Cloud VM status and external IP
+make gvm-ssh           Open an IAP SSH shell on the Google Cloud VM
+make gvm-logs          Show container status and recent Nginx/ThingsBoard logs
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 

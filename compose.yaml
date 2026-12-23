@@ -20,6 +20,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    restart: unless-stopped
 
   thingsboard:
     image: thingsboard/tb-node:4.3.1.9

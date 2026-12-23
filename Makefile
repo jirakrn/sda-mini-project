@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
 .PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-security test-load test-stress \
-	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status destroy edge-up edge-down edge-bridge
+	simulate tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -181,6 +181,21 @@ gvm-status:
 	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
 	gcloud compute instances describe "$$vm_name" --project="$$project_id" --zone="$$zone" \
 		--format='table(name,zone.basename(),status,networkInterfaces[0].accessConfigs[0].natIP:label=EXTERNAL_IP)'
+
+gvm-ssh:
+	@set -eu; \
+	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
+	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
+	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
+	gcloud compute ssh "$$vm_name" --project="$$project_id" --zone="$$zone" --tunnel-through-iap
+
+gvm-logs:
+	@set -eu; \
+	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
+	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
+	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
+	gcloud compute ssh "$$vm_name" --project="$$project_id" --zone="$$zone" --tunnel-through-iap --quiet \
+		--command="sudo docker ps -a && echo '=== NGINX ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx && echo '=== THINGSBOARD ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 thingsboard"
 
 destroy:
 	pixi run --locked terraform -chdir=$(TF_DIR) destroy
