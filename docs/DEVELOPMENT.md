@@ -131,8 +131,9 @@ The repository includes a multithreaded simulator, Mosquitto configuration,
 MQTT-to-Pub/Sub bridge, Cloud Function, and Terraform resources for the Google
 Cloud pipeline. Use the root Pixi environment for Python dependencies.
 
-Run the component checks with `make test-simulator`, `make test-phase2`, and
-`make test-security`. Use `make simulate` to provision local demo devices and
+Run all offline unit and config checks with `make test-unit` (or run individual
+suites with `make test-simulator`, `make test-pipeline`, `make test-security`,
+and `make test-recovery`). Use `make simulate` to provision local demo devices and
 send telemetry. Use `make edge-up` / `make edge-down` to manage the local edge
 Mosquitto container, and `make edge-bridge` to run the bridge. The simulator
 sends JSON with the fields `device`, `ts`, `temperature`, `humidity`, and

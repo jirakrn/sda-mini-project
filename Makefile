@@ -1,6 +1,6 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test check test-functional test-simulator test-phase2 test-security test-phase4 test-load test-stress \
+.PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-load test-stress \
 	simulate setup-alarm backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge
 
 LOAD_DEMO ?= true
@@ -77,12 +77,21 @@ check:
 	fi; \
 	echo "ThingsBoard database schema, web UI, MQTT listener, and REST API checks passed"
 
+test-unit: deps
+	pixi run --locked python -m unittest discover -s tests/simulator -v
+	pixi run --locked python -m unittest discover -s tests -p 'test_configure_access.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_functions.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_edge_bridge.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
+
 test-functional: deps
 	@set -eu; \
 	trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
 	$(MAKE) up; \
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python -m unittest discover -s tests/functional -p 'test_api.py' -v; \
-	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_stack.py' -v; \
+	RUN_DOCKER_RECOVERY_TEST=1 pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
 
 test-simulator: deps
 	pixi run --locked python -m unittest discover -s tests/simulator -v
@@ -94,15 +103,17 @@ simulate: deps
 		--count "$(SIMULATOR_COUNT)" \
 		--mode "$(SIMULATOR_MODE)"
 
-test-phase2: deps
+test-pipeline: deps
 	pixi run --locked python -m unittest discover -s tests -p 'test_configure_access.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_functions.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_edge_bridge.py' -v
 
+test-phase2: test-pipeline
+
 test-security: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
 
-test-phase4: deps
+test-recovery: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
 
 setup-alarm: deps

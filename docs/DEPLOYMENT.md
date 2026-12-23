@@ -122,11 +122,12 @@ make setup             Install the locked Python environment
 make deps              Install locked Python dependencies
 make up                Start the local stack
 make test              Check local services, then stop containers
+make test-unit         Run all fast offline unit and config tests
 make test-simulator    Run simulator component tests
-make test-functional   Check the stack, run tests, then stop containers
-make test-phase2       Run Phase 2 Cloud Function and edge bridge unit tests
-make test-security     Run Phase 3 TLS config and optional live security tests
-make test-phase4       Run Phase 4 recovery/alarm config and optional Docker tests
+make test-pipeline     Run Cloud Function, edge bridge, and access unit tests
+make test-security     Run TLS config and optional live security tests
+make test-recovery     Run backup/restore/alarm unit tests (and optional Docker test)
+make test-functional   Run full local Docker stack, API, MQTT, and recovery checks
 make simulate          Create IoT devices, build the dashboard, and send telemetry
 make setup-alarm       Attach High Temperature (> 35 C) alarm rule and trigger it
 make backup            Dump VM PostgreSQL and upload to the Cloud Storage bucket

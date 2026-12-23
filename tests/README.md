@@ -84,9 +84,11 @@ Run commands from the project root.
 
 ```sh
 make test
+make test-unit
 make test-simulator
-make test-phase2
+make test-pipeline
 make test-security
+make test-recovery
 make test-functional
 make test-load
 ```
