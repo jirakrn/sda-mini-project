@@ -77,7 +77,7 @@ def load_device_tokens(raw_tokens: str | None = None) -> dict[str, str]:
     if not isinstance(parsed, dict):
         raise RuntimeError("TB_DEVICE_TOKENS must be a JSON object.")
     return {
-        k: v
+        k: v.strip()
         for k, v in parsed.items()
         if isinstance(k, str) and isinstance(v, str) and v.strip()
     }
@@ -97,6 +97,7 @@ def post_telemetry(base_url: str, access_token: str, body: dict, timeout: int = 
             return response.status
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
+        error.close()
         raise RuntimeError(f"ThingsBoard API returned HTTP {error.code}: {detail}") from error
     except urllib.error.URLError as error:
         raise RuntimeError(f"ThingsBoard API request failed: {error.reason}") from error

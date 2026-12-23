@@ -88,7 +88,7 @@ test-simulator: deps
 	pixi run --locked python -m unittest discover -s tests/simulator -v
 
 simulate: deps
-	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:9090} pixi run --locked python -m simulator \
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python -m simulator \
 		--devices "$(SIMULATOR_DEVICES)" \
 		--interval "$(SIMULATOR_INTERVAL)" \
 		--count "$(SIMULATOR_COUNT)" \
@@ -114,7 +114,7 @@ edge-bridge: deps
 # Run a short Python-based load smoke test. Starts local Docker only for localhost URLs.
 test-load: deps
 	@set -eu; \
-	target_url="$${TB_BASE_URL:-http://localhost:9090}"; \
+	target_url="$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}}"; \
 	case "$$target_url" in \
 		http://localhost*|http://127.0.0.1*) \
 			trap 'status=$$?; docker compose down || true; exit $$status' EXIT; \
@@ -195,7 +195,7 @@ gvm-logs:
 	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
 	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
 	gcloud compute ssh "$$vm_name" --project="$$project_id" --zone="$$zone" --tunnel-through-iap --quiet \
-		--command="sudo docker ps -a && echo '=== NGINX ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx && echo '=== THINGSBOARD ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 thingsboard"
+		--command="sudo docker ps -a && if sudo docker ps -a --format '{{.Names}}' | grep -q nginx; then echo '=== NGINX ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx; fi && echo '=== THINGSBOARD ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml logs --tail=30 thingsboard"
 
 destroy:
 	pixi run --locked terraform -chdir=$(TF_DIR) destroy

@@ -1,0 +1,24 @@
+EDGE
+====
+
+This folder holds the edge MQTT broker configuration for Phase 2.
+
+Files:
+
+    compose.yaml    Docker Compose stack running eclipse-mosquitto:2 on
+                    host loopback 127.0.0.1:1884 only
+    mosquitto.conf  Mosquitto configuration binding 0.0.0.0:1884 inside
+                    the container so Docker port forwarding works
+
+Commands (run from the project root):
+
+    make edge-up    Start the local edge Mosquitto broker container
+    make edge-down  Stop the local edge Mosquitto broker container
+    make edge-bridge  Run scripts/edge_bridge.py against 127.0.0.1:1884
+
+Security rules:
+
+    - Do not publish port 1884 on 0.0.0.0 on the host.
+    - Keep edge/compose.yaml separate from compose.yaml so the cloud VM does
+      not run an anonymous edge broker.
+    - Do not store Google Cloud credentials in this folder or in Git.

@@ -151,6 +151,10 @@ def _run_device_loop(
                 raise RuntimeError(f"MQTT broker rejected connection: {connect_error[0]}")
         except Exception as error:
             try:
+                client.disconnect()
+            except Exception:
+                pass
+            try:
                 client.loop_stop()
             except Exception:
                 pass
@@ -351,12 +355,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--tb-user",
-        default=os.environ.get("TB_TENANT_USER") or "tenant@thingsboard.org",
+        default=os.environ.get("TB_TENANT_USER") or DEFAULT_TB_USER,
         help="ThingsBoard tenant username.",
     )
     parser.add_argument(
         "--tb-password",
-        default=os.environ.get("TB_TENANT_PASSWORD") or "tenant",
+        default=os.environ.get("TB_TENANT_PASSWORD") or DEFAULT_TB_PASSWORD,
         help="ThingsBoard tenant password.",
     )
     parser.add_argument(

@@ -131,16 +131,19 @@ The repository includes a multithreaded simulator, Mosquitto configuration,
 MQTT-to-Pub/Sub bridge, Cloud Function, and Terraform resources for the Google
 Cloud pipeline. Use the root Pixi environment for Python dependencies.
 
-Run the component checks with `make test-simulator` and `make test-phase2`.
-Use `make simulate` to provision local demo devices and send telemetry. Use
-`make edge-bridge` to run the bridge. The simulator sends JSON with the fields
-`device`, `ts`, `temperature`, `humidity`, and `battery`. The function validates
-the message and forwards valid telemetry to ThingsBoard.
+Run the component checks with `make test-simulator`, `make test-phase2`, and
+`make test-security`. Use `make simulate` to provision local demo devices and
+send telemetry. Use `make edge-up` / `make edge-down` to manage the local edge
+Mosquitto container, and `make edge-bridge` to run the bridge. The simulator
+sends JSON with the fields `device`, `ts`, `temperature`, `humidity`, and
+`battery`. The function validates the message and forwards valid telemetry to
+ThingsBoard.
 
-The recorded cloud test used HTTP to reach ThingsBoard. It did not use TLS.
-Do not send sensitive or production data until Phase 3 adds HTTPS. Deploying
-the simulator, Mosquitto, and bridge on the PSU Proxmox VM and verifying the
-cloud path from that host remains required.
+Live Phase 3 TLS (`https://iot.jirakornsukmee.com`, MQTT/TLS port `8883`, and
+Pub/Sub -> Cloud Function Gen 2 -> HTTPS ThingsBoard) passed on 2026-12-23.
+Change default ThingsBoard passwords before leaving the VM online long-term or
+presenting. Deploying the simulator, Mosquitto, and bridge on a PSU Proxmox VM
+and verifying the cloud path from that host remains required for Phase 2b.
 
 ## Environments
 
