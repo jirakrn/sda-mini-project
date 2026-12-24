@@ -11,6 +11,7 @@ from scripts.setup_alarm import (
     ALARM_RULE_ID,
     ALARM_TYPE,
     build_alarm_rule,
+    build_rule_chain_metadata,
     upsert_alarm_on_profile,
 )
 
@@ -77,6 +78,27 @@ class AlarmRuleTest(unittest.TestCase):
         self.assertEqual(clear_pred["operation"], "LESS_OR_EQUAL")
         self.assertEqual(clear_pred["value"]["defaultValue"], 37.5)
 
+    def test_rule_chain_metadata_routes_device_profile_node_to_timeseries(self):
+        rc_id = {"entityType": "RULE_CHAIN", "id": "rc-001"}
+        meta = build_rule_chain_metadata(rc_id)
+        self.assertEqual(meta["firstNodeIndex"], 0)
+        types = [n["type"] for n in meta["nodes"]]
+        self.assertEqual(
+            types,
+            [
+                "org.thingsboard.rule.engine.profile.TbDeviceProfileNode",
+                "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+                "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+            ],
+        )
+        self.assertEqual(
+            meta["connections"],
+            [
+                {"fromIndex": 0, "toIndex": 1, "type": "Success"},
+                {"fromIndex": 1, "toIndex": 2, "type": "Post telemetry"},
+            ],
+        )
+
     def test_upsert_alarm_on_profile_is_idempotent_and_preserves_other_alarms(self):
         profile = {
             "name": "iot-sensor",
@@ -84,8 +106,10 @@ class AlarmRuleTest(unittest.TestCase):
                 "alarms": [{"id": "existing-rule", "alarmType": "Low Battery"}],
             },
         }
-        once = upsert_alarm_on_profile(profile, threshold=35.0)
-        twice = upsert_alarm_on_profile(once, threshold=36.0)
+        rc_id = {"entityType": "RULE_CHAIN", "id": "rc-001"}
+        once = upsert_alarm_on_profile(profile, threshold=35.0, rule_chain_id=rc_id)
+        twice = upsert_alarm_on_profile(once, threshold=36.0, rule_chain_id=rc_id)
+        self.assertEqual(twice["defaultRuleChainId"], rc_id)
         alarms = twice["profileData"]["alarms"]
         self.assertEqual(len(alarms), 2)
         self.assertEqual(alarms[0]["id"], "existing-rule")

@@ -17,6 +17,80 @@ from simulator.thingsboard import ensure_fleet, login, request_json
 
 ALARM_RULE_ID = "sda-high-temp-alarm"
 ALARM_TYPE = "High Temperature"
+RULE_CHAIN_NAME = "IoT Sensor Rule Chain"
+
+
+def build_rule_chain_metadata(rule_chain_id: dict[str, object]) -> dict[str, object]:
+    """Build rule chain metadata that evaluates Device Profile alarms and saves telemetry."""
+    return {
+        "ruleChainId": rule_chain_id,
+        "firstNodeIndex": 0,
+        "nodes": [
+            {
+                "type": "org.thingsboard.rule.engine.profile.TbDeviceProfileNode",
+                "name": "Device Profile Node",
+                "debugMode": False,
+                "configuration": {
+                    "persistAlarmRulesState": False,
+                    "fetchAlarmRulesStateOnStart": False,
+                },
+                "additionalInfo": {"layoutX": 240, "layoutY": 150},
+            },
+            {
+                "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+                "name": "Message Type Switch",
+                "debugMode": False,
+                "configuration": {"version": 0},
+                "additionalInfo": {"layoutX": 520, "layoutY": 150},
+            },
+            {
+                "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+                "name": "Save Timeseries",
+                "debugMode": False,
+                "configuration": {
+                    "defaultTTL": 0,
+                    "skipLatestPersistence": False,
+                    "useServerTs": False,
+                },
+                "additionalInfo": {"layoutX": 820, "layoutY": 150},
+            },
+        ],
+        "connections": [
+            {"fromIndex": 0, "toIndex": 1, "type": "Success"},
+            {"fromIndex": 1, "toIndex": 2, "type": "Post telemetry"},
+        ],
+        "ruleChainConnections": None,
+    }
+
+
+def ensure_sensor_rule_chain(base_url: str, token: str) -> dict[str, object]:
+    """Create or update the IoT Sensor Rule Chain with a Device Profile Node."""
+    _, body = request_json(
+        base_url,
+        f"/api/ruleChains?pageSize=50&page=0&textSearch={RULE_CHAIN_NAME.replace(' ', '%20')}",
+        token=token,
+    )
+    existing = None
+    if isinstance(body, dict):
+        for item in body.get("data", []):
+            if isinstance(item, dict) and item.get("name") == RULE_CHAIN_NAME:
+                existing = item
+                break
+
+    if existing is None:
+        _, existing = request_json(
+            base_url,
+            "/api/ruleChain",
+            method="POST",
+            payload={"name": RULE_CHAIN_NAME, "type": "CORE", "root": False, "debugMode": False},
+            token=token,
+        )
+        if not isinstance(existing, dict) or "id" not in existing:
+            raise RuntimeError(f"Failed to create rule chain '{RULE_CHAIN_NAME}'.")
+
+    metadata = build_rule_chain_metadata(existing["id"])
+    request_json(base_url, "/api/ruleChain/metadata", method="POST", payload=metadata, token=token)
+    return existing
 
 
 def build_alarm_rule(threshold: float = 35.0) -> dict[str, object]:
@@ -69,10 +143,14 @@ def build_alarm_rule(threshold: float = 35.0) -> dict[str, object]:
 
 
 def upsert_alarm_on_profile(
-    profile: dict[str, object], threshold: float = 35.0
+    profile: dict[str, object],
+    threshold: float = 35.0,
+    rule_chain_id: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Return an updated Device Profile dict with the High Temperature alarm rule."""
     updated = json.loads(json.dumps(profile))
+    if rule_chain_id is not None:
+        updated["defaultRuleChainId"] = rule_chain_id
     profile_data = updated.setdefault("profileData", {})
     alarms = list(profile_data.get("alarms") or [])
     new_rule = build_alarm_rule(threshold=threshold)
@@ -165,10 +243,18 @@ def main() -> int:
 
     token = login(args.tb_url, args.tb_user, args.tb_password)
     fleet = ensure_fleet(args.tb_url, token, count=1, prefix="iot-sensor")
+    rule_chain = ensure_sensor_rule_chain(args.tb_url, token)
     profile = find_device_profile(args.tb_url, token, args.profile)
-    updated = upsert_alarm_on_profile(profile, threshold=args.threshold)
+    updated = upsert_alarm_on_profile(
+        profile,
+        threshold=args.threshold,
+        rule_chain_id=rule_chain["id"],
+    )
     request_json(args.tb_url, "/api/deviceProfile", method="POST", payload=updated, token=token)
-    print(f"Configured '{ALARM_TYPE}' (> {args.threshold} C) alarm rule on profile '{args.profile}'.")
+    print(
+        f"Configured '{ALARM_TYPE}' (> {args.threshold} C) alarm rule on profile "
+        f"'{args.profile}' using rule chain '{RULE_CHAIN_NAME}'."
+    )
 
     if not args.trigger:
         return 0
