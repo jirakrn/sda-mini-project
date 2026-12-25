@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# Run ordered presentation checks and print what screenshot to capture at each step.
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/gcp_env.sh
+source "${ROOT_DIR}/scripts/gcp_env.sh"
+
+STEP="${1:-guide}"
+
+banner() {
+  echo ""
+  echo "========================================================================"
+  echo "$1"
+  echo "========================================================================"
+}
+
+capture_hint() {
+  echo ""
+  echo "------------------------------------------------------------------------"
+  echo "SCREENSHOT TO CAPTURE: $1"
+  echo "CATEGORIES COVERED:    $2"
+  echo "------------------------------------------------------------------------"
+}
+
+step_guide() {
+  banner "PRESENTATION SCREENSHOT GUIDE (Sec02(2-69) — Group 7: Docky)"
+  cat <<'EOF'
+Run these Make targets in order to prepare and capture presentation evidence:
+
+  0. Start the cloud VM (if currently TERMINATED):
+       make gvm-up
+       make gvm-status
+
+  1. Unit tests, Terraform validation, and Git history:
+       make demo-01-tests
+       -> Covers Category II (git, makefile, yaml, terraform),
+          Category V (multithreading), Category VI (concurrency)
+
+  2. Google Cloud infrastructure and IAM inventory:
+       make demo-02-cloud-status
+       -> Covers Category I (vm, cloud function, Cloud Build/Cloud Run),
+          Category III (pub/sub), Category IV (IAM)
+
+  3. Nginx HTTPS, TLS headers, MQTTS (8883), and Multi-user 403 check:
+       make demo-03-security
+       (Optional: set TB_CUSTOMER_USER and TB_CUSTOMER_PASSWORD to run live 403 test)
+       -> Covers Category III (load balancer / proxy),
+          Category IV (Security), Category V (Multiusers)
+
+  4. Live IoT pipeline (Simulator -> Mosquitto -> Edge Bridge -> Pub/Sub -> Function -> ThingsBoard):
+       make demo-04-pipeline
+       (Requires Docker Desktop running locally for the edge Mosquitto broker)
+       -> Covers Category I (docker, cloud function), Category III (pub/sub),
+          Category IV (Monitoring), Category V (IoTs, multithreading, parallel programming),
+          Category VI (concurrency)
+
+  5. ThingsBoard High Temperature alarm rule and live trigger:
+       make demo-05-alarm
+       (Set TB_TENANT_USER and TB_TENANT_PASSWORD if changed from defaults)
+       -> Covers Category IV (alert, Monitoring)
+
+  6. GCE Disk Snapshot and PostgreSQL Cloud Storage Backup:
+       make demo-06-recovery
+       -> Covers Category IV (Snapshot, Backup)
+
+  7. FinOps right-sizing, scale-to-zero config, and VM memory stats:
+       make demo-07-finops
+       -> Covers Category V (FinOps)
+
+  8. Stop the cloud VM after capturing all screenshots (save credits):
+       make gvm-down
+EOF
+}
+
+step_01_tests() {
+  banner "STEP 01 — GIT HISTORY, UNIT TESTS, AND TERRAFORM VALIDATION"
+  echo "=== Recent Git History ==="
+  git -C "$ROOT_DIR" log --oneline --decorate -n 8
+  echo ""
+  echo "=== Running Unit Tests (43 checks) ==="
+  make -C "$ROOT_DIR" test-unit
+  echo ""
+  echo "=== Validating Terraform Configuration ==="
+  make -C "$ROOT_DIR" tf-validate
+  capture_hint \
+    "Terminal output showing Git commits, 43 passing unit tests, and 'Success! The configuration is valid.'" \
+    "Category II (git, makefile, yaml, terraform), Category V (multithreading), Category VI (concurrency)"
+}
+
+step_02_cloud_status() {
+  resolve_gcp_env
+  banner "STEP 02 — GOOGLE CLOUD INFRASTRUCTURE & LEAST-PRIVILEGE IAM (${PROJECT_ID})"
+
+  echo "=== 1. Compute Engine VM ==="
+  gcloud compute instances list --project="$PROJECT_ID" --filter="name=${VM_NAME}"
+
+  echo ""
+  echo "=== 2. Cloud Function Gen 2 & Cloud Run Service ==="
+  gcloud functions list --regions="$REGION" --project="$PROJECT_ID"
+  gcloud run services list --region="$REGION" --project="$PROJECT_ID"
+
+  echo ""
+  echo "=== 3. Google Cloud Pub/Sub Topics & Subscriptions ==="
+  gcloud pubsub topics list --project="$PROJECT_ID" --format="table(name)"
+  gcloud pubsub subscriptions list --project="$PROJECT_ID" --format="table(name,topic.basename(),ackDeadlineSeconds)"
+
+  echo ""
+  echo "=== 4. Custom Least-Privilege Service Accounts ==="
+  gcloud iam service-accounts list --project="$PROJECT_ID" \
+    --filter="email:sda-iot-*" \
+    --format="table(displayName,email,disabled)"
+
+  echo ""
+  echo "=== 5. Secret Manager Secrets (metadata only, no secret values printed) ==="
+  gcloud secrets list --project="$PROJECT_ID" --format="table(name,createTime,replication.automatic)"
+
+  capture_hint \
+    "Terminal table of VM, Cloud Function Gen 2, Cloud Run, Pub/Sub, Service Accounts, and Secret Manager names." \
+    "Category I (vm, cloud function, Cloud Build/Cloud Run), Category III (pub/sub), Category IV (IAM)"
+}
+
+step_03_security() {
+  resolve_gcp_env
+  local host="${CLOUD_TB_URL#https://}"
+  host="${host#http://}"
+  host="${host%%/*}"
+  host="${host%%:*}"
+
+  banner "STEP 03 — NGINX HTTPS, TLS HEADERS, MQTTS (8883), AND ROLE ISOLATION (${host})"
+
+  echo "=== 1. HTTP (port 80) -> HTTPS (301 Redirect) ==="
+  curl -sSI --max-time 10 "http://${host}/" | grep -iE "^(HTTP/|location:)" || true
+
+  echo ""
+  echo "=== 2. HTTPS (port 443) Status & Security Headers ==="
+  curl -sSI --max-time 10 "https://${host}/" \
+    | grep -iE "^(HTTP/|server:|strict-transport-security:|content-security-policy:|x-content-type-options:|x-frame-options:|referrer-policy:)" || true
+
+  echo ""
+  echo "=== 3. MQTT over TLS (port 8883) Certificate Verification ==="
+  if ! python3 - "$host" <<'PY_EOF'
+import socket
+import ssl
+import sys
+
+host = sys.argv[1]
+ctx = ssl.create_default_context()
+try:
+    with socket.create_connection((host, 8883), timeout=4) as sock:
+        with ctx.wrap_socket(sock, server_hostname=host) as tls_sock:
+            cert = tls_sock.getpeercert()
+            print(f"Protocol: {tls_sock.version()} | Cipher: {tls_sock.cipher()[0]}")
+            print(f"Subject:  {dict(x[0] for x in cert.get('subject', ())).get('commonName')}")
+            print(f"Issuer:   {dict(x[0] for x in cert.get('issuer', ())).get('commonName')}")
+            print("Verify:   OK (trusted CA chain)")
+except (TimeoutError, socket.timeout):
+    print(f"External check: {host}:8883 blocked by GCP IP-restricted MQTT firewall (expected).")
+    raise SystemExit(2)
+PY_EOF
+  then
+    echo "Verifying MQTTS listener certificate on ${VM_NAME} via IAP SSH..."
+    gcloud compute ssh "$VM_NAME" \
+      --project="$PROJECT_ID" \
+      --zone="$ZONE" \
+      --tunnel-through-iap \
+      --quiet \
+      --command="openssl s_client -connect 127.0.0.1:8883 -servername '${host}' </dev/null 2>/dev/null | grep -E '(subject=|issuer=|Protocol|Cipher|Verify return code)'" || true
+  fi
+
+  echo ""
+  echo "=== 4. Automated Security & Multi-user Access Tests ==="
+  TB_SECURITY_URL="https://${host}" make -C "$ROOT_DIR" test-security
+
+  capture_hint \
+    "1) Terminal showing 301 redirect, HSTS/CSP headers, port 8883 'Verify return code: 0 (ok)', and test_security.py. 2) Browser padlock on https://${host}." \
+    "Category III (load balancer / Nginx proxy), Category IV (Security), Category V (Multiusers)"
+}
+
+step_04_pipeline() {
+  resolve_gcp_env
+  banner "STEP 04 — END-TO-END HYBRID PIPELINE (SIMULATOR -> MOSQUITTO -> PUB/SUB -> CLOUD FUNCTION -> THINGSBOARD)"
+
+  if ! docker info >/dev/null 2>&1; then
+    echo "Docker daemon is not running. Start Docker Desktop first, then re-run 'make demo-04-pipeline'." >&2
+    exit 1
+  fi
+
+  local bridge_pid=""
+  cleanup_pipeline() {
+    if [[ -n "$bridge_pid" ]] && kill -0 "$bridge_pid" 2>/dev/null; then
+      kill "$bridge_pid" 2>/dev/null || true
+      wait "$bridge_pid" 2>/dev/null || true
+    fi
+    make -C "$ROOT_DIR" edge-down >/dev/null 2>&1 || true
+  }
+  trap cleanup_pipeline EXIT
+
+  echo "=== 1. Starting local Edge Mosquitto Broker (127.0.0.1:1884) ==="
+  make -C "$ROOT_DIR" edge-up
+  sleep 2
+
+  echo ""
+  echo "=== 2. Starting Edge MQTT-to-Pub/Sub Bridge ==="
+  GCP_PROJECT_ID="$PROJECT_ID" pixi run --locked python "${ROOT_DIR}/scripts/edge_bridge.py" &
+  bridge_pid="$!"
+  sleep 3
+
+  echo ""
+  echo "=== 3. Running Multithreaded IoT Simulator (3 devices x 4 messages) ==="
+  TB_BASE_URL="$CLOUD_TB_URL" \
+  MQTT_HOST=127.0.0.1 \
+  MQTT_PORT=1884 \
+  MQTT_TOPIC=telemetry \
+  pixi run --locked python -m simulator \
+    --devices "${SIMULATOR_DEVICES:-3}" \
+    --interval "${SIMULATOR_INTERVAL:-2}" \
+    --count "${DEMO_COUNT:-4}" \
+    --payload-format raw
+
+  echo ""
+  echo "Waiting 5 seconds for Pub/Sub -> Cloud Function delivery..."
+  sleep 5
+
+  echo ""
+  echo "=== 4. Recent Cloud Function Gen 2 Logs ==="
+  gcloud functions logs read sda-iot-telemetry-ingest \
+    --region="$REGION" \
+    --project="$PROJECT_ID" \
+    --limit=12 || true
+
+  capture_hint \
+    "1) Terminal showing 3 device threads + edge_bridge Published messageIds. 2) Browser dashboard at ${CLOUD_TB_URL}/dashboards ('IoT Sensor Fleet')." \
+    "Category I (docker, cloud function), Category III (pub/sub), Category IV (Monitoring), Category V (IoTs, multithreading, parallel programming), Category VI (concurrency)"
+}
+
+step_05_alarm() {
+  resolve_gcp_env
+  banner "STEP 05 — THINGSBOARD HIGH TEMPERATURE ALARM RULE & LIVE TRIGGER (${CLOUD_TB_URL})"
+
+  TB_BASE_URL="$CLOUD_TB_URL" pixi run --locked python "${ROOT_DIR}/scripts/setup_alarm.py" --trigger
+
+  capture_hint \
+    "1) Terminal showing 'Verified ACTIVE alarm: type=High Temperature severity=CRITICAL'. 2) ThingsBoard Web UI -> Alarms tab at ${CLOUD_TB_URL}/alarms." \
+    "Category IV (alert, Monitoring)"
+}
+
+step_06_recovery() {
+  resolve_gcp_env
+  banner "STEP 06 — GCE DISK SNAPSHOT & POSTGRESQL CLOUD STORAGE BACKUP"
+
+  echo "=== 1. GCE Boot Disk Snapshots ==="
+  local existing_snaps
+  existing_snaps="$(gcloud compute snapshots list --project="$PROJECT_ID" --filter="sourceDisk~${VM_NAME}" --format="value(name)")"
+  if [[ -z "$existing_snaps" || "${CREATE_SNAPSHOT:-no}" == "yes" ]]; then
+    local snap_name="${VM_NAME}-manual-$(date -u +%Y%m%d%H%M%S)"
+    echo "Creating manual disk snapshot ${snap_name}..."
+    gcloud compute disks snapshot "$VM_NAME" \
+      --project="$PROJECT_ID" \
+      --zone="$ZONE" \
+      --storage-location="$REGION" \
+      --snapshot-names="$snap_name"
+  else
+    echo "Existing snapshot found (set CREATE_SNAPSHOT=yes to create another one)."
+  fi
+  gcloud compute snapshots list --project="$PROJECT_ID" \
+    --format="table(name,diskSizeGb,status,creationTimestamp)"
+
+  echo ""
+  echo "=== 2. PostgreSQL Backup to Google Cloud Storage (gs://${BACKUP_BUCKET}) ==="
+  if gcloud storage buckets describe "gs://${BACKUP_BUCKET}" --project="$PROJECT_ID" >/dev/null 2>&1; then
+    "${ROOT_DIR}/scripts/backup" cloud
+    echo ""
+    echo "=== Stored Backup Objects ==="
+    gcloud storage ls -l "gs://${BACKUP_BUCKET}/"
+  else
+    echo "Bucket gs://${BACKUP_BUCKET} is not created yet."
+    echo "Ask the Terraform state owner to run 'make apply' once to apply terraform/recovery.tf, then re-run 'make demo-06-recovery'."
+  fi
+
+  capture_hint \
+    "Terminal showing READY GCE disk snapshot and uploaded gs://${BACKUP_BUCKET}/thingsboard-*.sql.gz backup file." \
+    "Category IV (Snapshot, Backup)"
+}
+
+step_07_finops() {
+  resolve_gcp_env
+  banner "STEP 07 — FINOPS RIGHT-SIZING, SCALE-TO-ZERO, AND VM UTILIZATION"
+
+  echo "=== 1. Cloud Function Scale-to-Zero Configuration ==="
+  gcloud run services describe sda-iot-telemetry-ingest \
+    --region="$REGION" \
+    --project="$PROJECT_ID" \
+    --format="table(metadata.name,spec.template.metadata.annotations['autoscaling.knative.dev/minScale']:label=MIN_INSTANCES,spec.template.metadata.annotations['autoscaling.knative.dev/maxScale']:label=MAX_INSTANCES)" || true
+
+  echo ""
+  echo "=== 2. GCE VM (${VM_NAME}) Memory, Swap, and Container Utilization ==="
+  gcloud compute ssh "$VM_NAME" \
+    --project="$PROJECT_ID" \
+    --zone="$ZONE" \
+    --tunnel-through-iap \
+    --quiet \
+    --command="echo '--- Memory & Swap ---' && free -h && echo '--- Containers ---' && sudo docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}'"
+
+  capture_hint \
+    "1) Terminal showing MIN_INSTANCES=0/none, VM RAM usage (~1.6Gi/3.8Gi on e2-medium), and docker stats. 2) GCP Billing Console -> Budgets & alerts (600 THB)." \
+    "Category V (FinOps)"
+  echo ""
+  echo "Reminder: run 'make gvm-down' after you finish capturing all screenshots to stop VM charges."
+}
+
+case "$STEP" in
+  guide)           step_guide ;;
+  01-tests)        step_01_tests ;;
+  02-cloud-status) step_02_cloud_status ;;
+  03-security)     step_03_security ;;
+  04-pipeline)     step_04_pipeline ;;
+  05-alarm)        step_05_alarm ;;
+  06-recovery)     step_06_recovery ;;
+  07-finops)       step_07_finops ;;
+  *)
+    echo "Usage: $0 [guide|01-tests|02-cloud-status|03-security|04-pipeline|05-alarm|06-recovery|07-finops]" >&2
+    exit 1
+    ;;
+esac

@@ -157,6 +157,14 @@ make gvm-down          Stop the Google Cloud VM without destroying disk or IP
 make gvm-status        Show the Google Cloud VM status and external IP
 make gvm-ssh           Open an IAP SSH shell on the Google Cloud VM
 make gvm-logs          Show container status and recent Nginx/ThingsBoard logs
+make demo-guide        Print the ordered screenshot capture checklist
+make demo-01-tests     Step 1: run Git log, unit tests, and Terraform validation
+make demo-02-cloud-status  Step 2: list cloud VM, Function, Pub/Sub, and IAM
+make demo-03-security  Step 3: check HTTPS redirect, headers, MQTTS 8883, and roles
+make demo-04-pipeline  Step 4: run live Simulator -> Mosquitto -> Pub/Sub -> Function
+make demo-05-alarm     Step 5: configure and trigger High Temperature alarm
+make demo-06-recovery  Step 6: create/list GCE disk snapshot and Cloud Storage backup
+make demo-07-finops    Step 7: show scale-to-zero config and VM RAM/container stats
 make destroy           Remove Terraform-managed Google Cloud resources
 ```
 

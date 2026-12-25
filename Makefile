@@ -1,7 +1,8 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
 .PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-load test-stress \
-	simulate setup-alarm backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge
+	simulate setup-alarm backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
+	demo-guide demo-01-tests demo-02-cloud-status demo-03-security demo-04-pipeline demo-05-alarm demo-06-recovery demo-07-finops
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -130,17 +131,13 @@ restore-local:
 	./scripts/restore "$$BACKUP_FILE"
 
 gvm-snapshot:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	region="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw region)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	snap_name="$${vm_name}-manual-$$(date -u +%Y%m%d%H%M%S)"; \
-	gcloud compute disks snapshot "$$vm_name" \
-		--project="$$project_id" \
-		--zone="$$zone" \
-		--storage-location="$$region" \
-		--snapshot-names="$$snap_name"
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		snap_name="$${VM_NAME}-manual-$$(date -u +%Y%m%d%H%M%S)"; \
+		gcloud compute disks snapshot "$$VM_NAME" \
+			--project="$$PROJECT_ID" \
+			--zone="$$ZONE" \
+			--storage-location="$$REGION" \
+			--snapshot-names="$$snap_name"'
 
 edge-up:
 	docker compose -f edge/compose.yaml up -d
@@ -201,41 +198,51 @@ rebuild:
 	FORCE_RECREATE=true ./scripts/deploy
 
 gvm-up:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	gcloud compute instances start "$$vm_name" --project="$$project_id" --zone="$$zone"
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances start "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE"'
 
 gvm-down:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	gcloud compute instances stop "$$vm_name" --project="$$project_id" --zone="$$zone"
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances stop "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE"'
 
 gvm-status:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	gcloud compute instances describe "$$vm_name" --project="$$project_id" --zone="$$zone" \
-		--format='table(name,zone.basename(),status,networkInterfaces[0].accessConfigs[0].natIP:label=EXTERNAL_IP)'
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances describe "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE" \
+			--format="table(name,zone.basename(),status,networkInterfaces[0].accessConfigs[0].natIP:label=EXTERNAL_IP)"'
 
 gvm-ssh:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	gcloud compute ssh "$$vm_name" --project="$$project_id" --zone="$$zone" --tunnel-through-iap
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute ssh "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE" --tunnel-through-iap'
 
 gvm-logs:
-	@set -eu; \
-	project_id="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw project_id)"; \
-	zone="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw zone)"; \
-	vm_name="$$(pixi run --locked terraform -chdir=$(TF_DIR) output -raw vm_name)"; \
-	gcloud compute ssh "$$vm_name" --project="$$project_id" --zone="$$zone" --tunnel-through-iap --quiet \
-		--command="sudo docker ps -a && if sudo docker ps -a --format '{{.Names}}' | grep -q nginx; then echo '=== NGINX ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx; fi && echo '=== THINGSBOARD ===' && sudo docker compose -f /opt/sda-mini-project/compose.yaml logs --tail=30 thingsboard"
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute ssh "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE" --tunnel-through-iap --quiet \
+			--command="sudo docker ps -a && if sudo docker ps -a --format '\''{{.Names}}'\'' | grep -q nginx; then echo '\''=== NGINX ==='\'' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx; fi && echo '\''=== THINGSBOARD ==='\'' && sudo docker compose -f /opt/sda-mini-project/compose.yaml logs --tail=30 thingsboard"'
+
+# Ordered presentation evidence targets (run 'make demo-guide' for instructions).
+demo-guide:
+	./scripts/demo guide
+
+demo-01-tests:
+	./scripts/demo 01-tests
+
+demo-02-cloud-status:
+	./scripts/demo 02-cloud-status
+
+demo-03-security:
+	./scripts/demo 03-security
+
+demo-04-pipeline: deps
+	./scripts/demo 04-pipeline
+
+demo-05-alarm: deps
+	./scripts/demo 05-alarm
+
+demo-06-recovery:
+	./scripts/demo 06-recovery
+
+demo-07-finops:
+	./scripts/demo 07-finops
 
 destroy:
 	pixi run --locked terraform -chdir=$(TF_DIR) destroy

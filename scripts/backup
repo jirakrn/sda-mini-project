@@ -58,22 +58,11 @@ if [[ "$MODE" != "cloud" ]]; then
   exit 1
 fi
 
-require_cmd pixi
 require_cmd gcloud
 
-terraform() {
-  pixi run --locked terraform "$@"
-}
-
-PROJECT_ID="$(terraform -chdir="$TF_DIR" output -raw project_id)"
-ZONE="$(terraform -chdir="$TF_DIR" output -raw zone)"
-VM_NAME="$(terraform -chdir="$TF_DIR" output -raw vm_name)"
-BACKUP_BUCKET="$(terraform -chdir="$TF_DIR" output -raw backup_bucket)"
-
-validate_token "project_id" "$PROJECT_ID" '^[a-z][a-z0-9-]{4,28}[a-z0-9]$'
-validate_token "zone" "$ZONE" '^[a-z0-9-]+$'
-validate_token "vm_name" "$VM_NAME" '^[a-z0-9-]+$'
-validate_token "backup_bucket" "$BACKUP_BUCKET" '^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$'
+# shellcheck source=scripts/gcp_env.sh
+source "${ROOT_DIR}/scripts/gcp_env.sh"
+resolve_gcp_env
 
 echo "Running PostgreSQL backup on ${VM_NAME} -> gs://${BACKUP_BUCKET}/${FILENAME}..."
 gcloud compute ssh "$VM_NAME" \

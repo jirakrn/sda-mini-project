@@ -7,8 +7,10 @@ Implemented scripts:
 
     backup               dump ThingsBoard PostgreSQL locally or to Cloud Storage
     configure_access.py  write local Terraform firewall ranges (restricted or presentation)
+    demo                 run ordered presentation checks (guide and steps 01-07)
     deploy               prepare the VM and start ThingsBoard after terraform apply
     edge_bridge.py       forward telemetry JSON from the edge MQTT broker to Pub/Sub
+    gcp_env.sh           resolve project, zone, VM, bucket, and URL settings
     restore              restore a compressed PostgreSQL dump into the local stack
     setup_alarm.py       attach a High Temperature alarm rule and optionally trigger it
 
