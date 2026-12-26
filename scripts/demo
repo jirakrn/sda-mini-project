@@ -188,17 +188,29 @@ step_04_pipeline() {
   fi
 
   local bridge_pid=""
+  local fallback_broker=""
   cleanup_pipeline() {
     if [[ -n "$bridge_pid" ]] && kill -0 "$bridge_pid" 2>/dev/null; then
       kill "$bridge_pid" 2>/dev/null || true
       wait "$bridge_pid" 2>/dev/null || true
+    fi
+    if [[ -n "$fallback_broker" ]]; then
+      docker rm -f "$fallback_broker" >/dev/null 2>&1 || true
     fi
     make -C "$ROOT_DIR" edge-down >/dev/null 2>&1 || true
   }
   trap cleanup_pipeline EXIT
 
   echo "=== 1. Starting local Edge Mosquitto Broker (127.0.0.1:1884) ==="
-  make -C "$ROOT_DIR" edge-up
+  if ! make -C "$ROOT_DIR" edge-up; then
+    echo "Bind mount blocked (for example, macOS Desktop permissions). Falling back to inline Mosquitto config..."
+    make -C "$ROOT_DIR" edge-down >/dev/null 2>&1 || true
+    fallback_broker="sda-demo-edge-broker"
+    docker rm -f "$fallback_broker" >/dev/null 2>&1 || true
+    docker run -d --name "$fallback_broker" -p 127.0.0.1:1884:1884 \
+      eclipse-mosquitto:2 \
+      sh -c 'printf "listener 1884 0.0.0.0\nallow_anonymous true\npersistence false\nlog_dest stdout\n" > /tmp/m.conf && exec mosquitto -c /tmp/m.conf' >/dev/null
+  fi
   sleep 2
 
   echo ""
