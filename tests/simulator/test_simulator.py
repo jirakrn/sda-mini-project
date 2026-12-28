@@ -27,7 +27,17 @@ class TelemetryTest(unittest.TestCase):
 
         self.assertEqual(
             set(first.keys()),
-            {"device", "ts", "temperature", "humidity", "battery"},
+            {
+                "device",
+                "ts",
+                "temperature",
+                "humidity",
+                "battery",
+                "co2",
+                "pm25",
+                "pressure",
+                "rssi",
+            },
         )
         self.assertEqual(first["device"], "iot-sensor-01")
         self.assertEqual(first["ts"], 1700000000000)
@@ -38,6 +48,14 @@ class TelemetryTest(unittest.TestCase):
         self.assertGreaterEqual(first["battery"], 5.0)
         self.assertLessEqual(first["battery"], 100.0)
         self.assertLessEqual(second["battery"], first["battery"])
+        self.assertGreaterEqual(first["co2"], 380.0)
+        self.assertLessEqual(first["co2"], 2000.0)
+        self.assertGreaterEqual(first["pm25"], 1.0)
+        self.assertLessEqual(first["pm25"], 150.0)
+        self.assertGreaterEqual(first["pressure"], 980.0)
+        self.assertLessEqual(first["pressure"], 1040.0)
+        self.assertGreaterEqual(first["rssi"], -95.0)
+        self.assertLessEqual(first["rssi"], -35.0)
 
     def test_encode_payload_supports_thingsboard_and_raw_formats(self):
         sample = {
@@ -76,6 +94,7 @@ class _FakeThingsBoardState:
             }
         }
         self.tokens: dict[str, str] = {"dev-001": "token-existing-001"}
+        self.attributes: dict[str, dict[str, object]] = {}
         self.dashboards: dict[str, dict[str, object]] = {}
         self.next_id = 2
 
@@ -126,6 +145,15 @@ def _make_handler(state: _FakeThingsBoardState):
                 self._send_json(200, device)
                 return
 
+            if self.path.startswith("/api/plugins/telemetry/DEVICE/") and self.path.endswith(
+                "/SERVER_SCOPE"
+            ):
+                dev_id = self.path.split("/")[5]
+                payload = self._read_json()
+                state.attributes.setdefault(dev_id, {}).update(payload)
+                self._send_json(200, {})
+                return
+
             if self.path == "/api/dashboard":
                 payload = self._read_json()
                 if "id" in payload:
@@ -136,6 +164,7 @@ def _make_handler(state: _FakeThingsBoardState):
                     "id": {"id": dash_id, "entityType": "DASHBOARD"},
                     "title": payload["title"],
                     "configuration": payload["configuration"],
+                    "assignedCustomers": payload.get("assignedCustomers"),
                     "version": int(payload.get("version", 0)) + 1,
                 }
                 state.dashboards[dash_id] = saved
@@ -214,29 +243,35 @@ class ProvisioningAndDashboardTest(unittest.TestCase):
         self.assertEqual(fleet[0].access_token, "token-existing-001")
         self.assertEqual(fleet[1].name, "iot-sensor-02")
         self.assertTrue(fleet[1].access_token.startswith("token-dev-"))
+        self.assertEqual(self.state.attributes[fleet[0].device_id]["location"], "Lab-Room-101")
+        self.assertEqual(self.state.attributes[fleet[1].device_id]["location"], "Server-Room-202")
+        self.assertEqual(self.state.attributes[fleet[0].device_id]["model"], "ESP32-EnvSensor-v2")
 
         first_dash = ensure_dashboard(
             self.base_url, token, title="IoT Sensor Fleet", devices=fleet
         )
+        # Simulate an assigned customer on the dashboard and ensure updates preserve it.
+        assigned_customers = [{"customerId": {"id": "cust-1", "entityType": "CUSTOMER"}}]
+        self.state.dashboards[first_dash["id"]["id"]]["assignedCustomers"] = assigned_customers
         second_dash = ensure_dashboard(
             self.base_url, token, title="IoT Sensor Fleet", devices=fleet
         )
         self.assertEqual(first_dash["id"]["id"], second_dash["id"]["id"])
         self.assertEqual(second_dash["version"], 2)
+        self.assertEqual(second_dash["assignedCustomers"], assigned_customers)
         self.assertEqual(len(self.state.dashboards), 1)
 
         config = second_dash["configuration"]
         aliases = list(config["entityAliases"].values())
-        self.assertEqual(
-            aliases[0]["filter"]["entityList"],
-            [fleet[0].device_id, fleet[1].device_id],
-        )
+        self.assertEqual(aliases[0]["filter"]["type"], "deviceType")
+        self.assertEqual(aliases[0]["filter"]["deviceType"], "iot-sensor")
         widget_types = {w["typeFullFqn"] for w in config["widgets"].values()}
         self.assertEqual(
             widget_types,
             {
                 "system.cards.entities_table",
                 "system.time_series_chart",
+                "system.alarm_widgets.alarms_table",
             },
         )
 
@@ -365,7 +400,16 @@ class RunnerTest(unittest.TestCase):
                 self.assertIn("ts", decoded)
                 self.assertEqual(
                     set(decoded["values"].keys()),
-                    {"device", "temperature", "humidity", "battery"},
+                    {
+                        "device",
+                        "temperature",
+                        "humidity",
+                        "battery",
+                        "co2",
+                        "pm25",
+                        "pressure",
+                        "rssi",
+                    },
                 )
 
     def test_run_simulation_dry_run_requires_no_network(self):

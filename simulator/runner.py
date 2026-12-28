@@ -184,10 +184,14 @@ def _run_device_loop(
                     consecutive_errors = 0
                     result.sent += 1
                     LOGGER.info(
-                        "[%s] sent temperature=%.2fC humidity=%.2f%% battery=%.2f%%",
+                        "[%s] sent temp=%.2fC hum=%.2f%% co2=%.1fppm pm25=%.1fug/m3 press=%.2fhPa rssi=%.1fdBm bat=%.2f%%",
                         target.name,
                         reading["temperature"],
                         reading["humidity"],
+                        reading["co2"],
+                        reading["pm25"],
+                        reading["pressure"],
+                        reading["rssi"],
                         reading["battery"],
                     )
                 except Exception as error:

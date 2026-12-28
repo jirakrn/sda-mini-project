@@ -21,6 +21,7 @@ except ImportError:  # Local unit tests run without the Cloud Functions runtime 
 
 REQUIRED_FIELDS = ("device", "ts", "temperature", "humidity", "battery")
 NUMERIC_FIELDS = ("temperature", "humidity", "battery")
+OPTIONAL_NUMERIC_FIELDS = ("co2", "pm25", "pressure", "rssi")
 
 
 def decode_pubsub_payload(cloud_event_data: dict) -> dict:
@@ -60,6 +61,13 @@ def validate_telemetry(payload: dict) -> tuple[str, dict]:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f"Field '{field}' must be a finite number.")
         values[field] = value
+
+    for field in OPTIONAL_NUMERIC_FIELDS:
+        if field in payload and payload[field] is not None:
+            value = payload[field]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Field '{field}' must be a finite number.")
+            values[field] = value
 
     # Convert Unix seconds to milliseconds when needed by ThingsBoard.
     ts_ms = int(ts * 1000) if ts < 1_000_000_000_000 else int(ts)

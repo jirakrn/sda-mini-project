@@ -15,6 +15,7 @@ import paho.mqtt.client as mqtt
 
 REQUIRED_FIELDS = ("device", "ts", "temperature", "humidity", "battery")
 NUMERIC_FIELDS = ("temperature", "humidity", "battery")
+OPTIONAL_NUMERIC_FIELDS = ("co2", "pm25", "pressure", "rssi")
 
 
 class PubSubAuthError(RuntimeError):
@@ -84,6 +85,12 @@ def parse_telemetry_message(raw_payload: bytes) -> dict:
         value = payload[field]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f"Field '{field}' must be a finite number.")
+
+    for field in OPTIONAL_NUMERIC_FIELDS:
+        if field in payload and payload[field] is not None:
+            value = payload[field]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"Field '{field}' must be a finite number.")
 
     return payload
 

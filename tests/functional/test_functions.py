@@ -53,6 +53,60 @@ class TelemetryFunctionTest(unittest.TestCase):
             },
         )
 
+    def test_optional_extended_fields_are_forwarded_and_validated(self):
+        sent = []
+
+        def fake_sender(url, token, body):
+            sent.append((url, token, body))
+            return 200
+
+        event = make_pubsub_event(
+            {
+                "device": "sensor-01",
+                "ts": 1734500000,
+                "temperature": 27.5,
+                "humidity": 65.0,
+                "battery": 92,
+                "co2": 512.4,
+                "pm25": 14.2,
+                "pressure": 1013.25,
+                "rssi": -58.0,
+            }
+        )
+        ok = process_event_data(
+            event, base_url=self.base_url, raw_tokens=self.tokens, sender=fake_sender
+        )
+        self.assertTrue(ok)
+        self.assertEqual(
+            sent[0][2]["values"],
+            {
+                "temperature": 27.5,
+                "humidity": 65.0,
+                "battery": 92,
+                "co2": 512.4,
+                "pm25": 14.2,
+                "pressure": 1013.25,
+                "rssi": -58.0,
+            },
+        )
+
+        bad_optional = make_pubsub_event(
+            {
+                "device": "sensor-01",
+                "ts": 1734500000,
+                "temperature": 27.5,
+                "humidity": 65.0,
+                "battery": 92,
+                "co2": "high",
+            }
+        )
+        self.assertFalse(
+            process_event_data(
+                bad_optional, base_url=self.base_url, raw_tokens=self.tokens, sender=fake_sender
+            )
+        )
+        self.assertEqual(len(sent), 1)
+
     def test_millisecond_timestamp_is_preserved(self):
         sent = []
 

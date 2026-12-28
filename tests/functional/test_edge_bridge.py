@@ -31,10 +31,14 @@ def _sample_payload(**overrides) -> dict:
 
 class EdgeBridgeTest(unittest.TestCase):
     def test_parse_valid_telemetry_message(self):
-        raw = json.dumps(_sample_payload()).encode("utf-8")
+        raw = json.dumps(
+            _sample_payload(co2=480.0, pm25=12.5, pressure=1012.3, rssi=-61.0)
+        ).encode("utf-8")
         parsed = parse_telemetry_message(raw)
         self.assertEqual(parsed["device"], "sensor-01")
         self.assertEqual(parsed["temperature"], 24.5)
+        self.assertEqual(parsed["co2"], 480.0)
+        self.assertEqual(parsed["rssi"], -61.0)
 
     def test_parse_invalid_json_raises(self):
         with self.assertRaises(ValueError):
@@ -55,6 +59,9 @@ class EdgeBridgeTest(unittest.TestCase):
             _sample_payload(humidity=False),
             _sample_payload(battery=float("nan")),
             _sample_payload(temperature=float("inf")),
+            _sample_payload(co2="bad"),
+            _sample_payload(pm25=True),
+            _sample_payload(pressure=float("nan")),
         ]
         for payload in bad_cases:
             with self.subTest(payload=payload):
