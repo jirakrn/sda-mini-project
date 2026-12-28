@@ -1,7 +1,7 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
 .PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-load test-stress \
-	simulate setup-alarm backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
+	simulate setup-alarm setup-customers backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
 	demo-guide demo-01-tests demo-02-cloud-status demo-03-security demo-04-pipeline demo-05-alarm demo-06-recovery demo-07-finops
 
 LOAD_DEMO ?= true
@@ -85,6 +85,7 @@ test-unit: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_edge_bridge.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_customers.py' -v
 
 test-functional: deps
 	@set -eu; \
@@ -120,6 +121,9 @@ test-recovery: deps
 setup-alarm: deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/setup_alarm.py --trigger
 
+setup-customers: deps
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/setup_customers.py
+
 backup:
 	./scripts/backup cloud
 
@@ -140,10 +144,21 @@ gvm-snapshot:
 			--snapshot-names="$$snap_name"'
 
 edge-up:
-	docker compose -f edge/compose.yaml up -d
+	@set -eu; \
+	if ! docker compose -f edge/compose.yaml up -d; then \
+		echo "Compose bind-mount failed (e.g. macOS Desktop permissions); starting inline edge-broker on 127.0.0.1:1884..."; \
+		docker compose -f edge/compose.yaml down >/dev/null 2>&1 || true; \
+		docker rm -f edge-broker >/dev/null 2>&1 || true; \
+		conf="$$(cat edge/mosquitto.conf)"; \
+		docker run -d --name edge-broker --restart unless-stopped -p 127.0.0.1:1884:1884 \
+			-e "MOSQUITTO_CONF=$$conf" \
+			eclipse-mosquitto:2 \
+			sh -c 'printf "%s\n" "$$MOSQUITTO_CONF" > /tmp/mosquitto.conf && exec mosquitto -c /tmp/mosquitto.conf'; \
+	fi
 
 edge-down:
 	docker compose -f edge/compose.yaml down
+	@docker rm -f edge-broker >/dev/null 2>&1 || true
 
 edge-bridge: deps
 	pixi run --locked python scripts/edge_bridge.py
