@@ -8,10 +8,13 @@ from unittest import mock
 from urllib.error import HTTPError
 
 from scripts.edge_bridge import (
+    BatchPublisher,
     PubSubAuthError,
     TokenCache,
+    build_pubsub_batch_request_body,
     build_pubsub_request_body,
     parse_telemetry_message,
+    publish_batch_with_auth_retry,
     publish_to_pubsub,
     publish_with_auth_retry,
 )
@@ -125,6 +128,76 @@ class EdgeBridgeTest(unittest.TestCase):
                 )
         self.assertEqual(result, {"messageIds": ["123"]})
         self.assertEqual(seen_tokens, ["old-tok", "new-tok"])
+
+    def test_build_pubsub_batch_request_body_encodes_multiple_messages(self):
+        batch = [
+            _sample_payload(device="iot-sensor-01", temperature=24.0),
+            _sample_payload(device="iot-sensor-02", temperature=26.5),
+        ]
+        body = build_pubsub_batch_request_body(batch)
+        self.assertEqual(len(body["messages"]), 2)
+        self.assertEqual(body["messages"][0]["attributes"], {"device": "iot-sensor-01"})
+        self.assertEqual(body["messages"][1]["attributes"], {"device": "iot-sensor-02"})
+
+        with self.assertRaises(ValueError):
+            build_pubsub_batch_request_body([])
+
+    def test_publish_batch_with_auth_retry_refreshes_on_401(self):
+        cache = TokenCache(ttl_seconds=60)
+        calls = []
+
+        def fake_batch_publisher(_proj, _topic, payloads, token):
+            calls.append((len(payloads), token))
+            if len(calls) == 1:
+                raise PubSubAuthError("expired")
+            return {"messageIds": [f"id-{i}" for i in range(len(payloads))]}
+
+        first = subprocess.CompletedProcess([], 0, stdout="tok-old\n")
+        second = subprocess.CompletedProcess([], 0, stdout="tok-new\n")
+        batch = [_sample_payload(device="iot-sensor-01"), _sample_payload(device="iot-sensor-02")]
+        with mock.patch.dict("os.environ", {"PUBSUB_ACCESS_TOKEN": "", "USE_GCE_METADATA": ""}, clear=False):
+            with mock.patch("scripts.edge_bridge.subprocess.run", side_effect=[first, second]):
+                result = publish_batch_with_auth_retry(
+                    "proj", "telemetry", batch, cache, publisher=fake_batch_publisher
+                )
+        self.assertEqual(len(result["messageIds"]), 2)
+        self.assertEqual(calls, [(2, "tok-old"), (2, "tok-new")])
+
+    def test_token_cache_supports_gce_metadata_mode(self):
+        cache = TokenCache(ttl_seconds=60)
+        with mock.patch.dict("os.environ", {"PUBSUB_ACCESS_TOKEN": "", "USE_GCE_METADATA": "true"}, clear=False):
+            with mock.patch("scripts.edge_bridge.fetch_gce_metadata_token", return_value="meta-tok") as fetch:
+                self.assertEqual(cache.get_token(), "meta-tok")
+                self.assertEqual(cache.get_token(), "meta-tok")
+                self.assertEqual(fetch.call_count, 1)
+
+    def test_batch_publisher_flushes_by_size_and_on_stop(self):
+        cache = TokenCache(ttl_seconds=60)
+        sent_batches = []
+
+        def fake_publisher(_proj, _topic, payloads, _token):
+            sent_batches.append(list(payloads))
+            return {"messageIds": [str(i) for i in range(len(payloads))]}
+
+        with mock.patch.dict("os.environ", {"PUBSUB_ACCESS_TOKEN": "tok"}, clear=False):
+            batcher = BatchPublisher(
+                "proj",
+                "telemetry",
+                cache,
+                batch_size=3,
+                flush_interval_s=0.05,
+                max_workers=2,
+                publisher=fake_publisher,
+            )
+            batcher.start()
+            for idx in range(5):
+                self.assertTrue(batcher.enqueue(_sample_payload(device=f"iot-sensor-{idx:02d}")))
+            batcher.stop(timeout=5.0)
+
+        self.assertEqual(batcher.published_count, 5)
+        self.assertEqual(batcher.error_count, 0)
+        self.assertEqual(batcher.dropped_count, 0)
+        self.assertEqual(sum(len(b) for b in sent_batches), 5)
 
 
 if __name__ == "__main__":
