@@ -1,0 +1,47 @@
+KUBERNETES (OPTION B: THINGSBOARD CE 4.3.1.9 MICROSERVICES)
+===========================================================
+
+This folder contains the Phase 5 Kubernetes manifests for ThingsBoard CE
+microservices on Google Kubernetes Engine (GKE) or a local `kind` cluster.
+
+MANIFESTS
+---------
+
+    00-namespace-config.yaml   Namespace `thingsboard` and shared ConfigMap
+    01-thirdparty.yaml         PostgreSQL 16, Redis 7, ZooKeeper 3.9, Kafka 3.8.1
+    02-tb-db-setup-job.yaml    One-shot Job to initialize the database schema
+    03-tb-node.yaml            Core and Rule Engine StatefulSet (self-healing)
+    04-tb-microservices.yaml   tb-http-transport, tb-mqtt-transport, tb-web-ui, tb-js-executor
+    05-hpa.yaml                Horizontal Pod Autoscalers (target CPU 60%)
+    06-ingress-lb.yaml         In-cluster Nginx router and LoadBalancer Service
+
+TRAFFIC ROUTING
+---------------
+
+The `tb-router-lb` LoadBalancer Service routes traffic by path and port:
+
+- `/api/v1/*` -> `tb-http-transport:8081` (HPA: 2 -> 6 pods)
+- `/api/*` and WebSockets -> `tb-node:8080`
+- `/` (Web UI and Dashboards) -> `tb-web-ui:8080` (HPA: 2 -> 4 pods)
+- TCP `:1883` -> `tb-mqtt-transport:1883` (HPA: 2 -> 4 pods)
+
+DEPLOY AND DEMO COMMANDS
+------------------------
+
+Deploy to the active `kubectl` context (reads `TB_PG_PASSWORD` from Google
+Secret Manager when `GCP_PROJECT_ID` is set, or from the environment):
+
+    make k8s-deploy
+
+Watch Horizontal Pod Autoscaler scaling while Client #1 and Client #2 send load:
+
+    kubectl -n thingsboard get hpa -w
+
+Demonstrate Kubernetes pod self-healing during the presentation:
+
+    kubectl -n thingsboard delete pod -l app=tb-http-transport --wait=false
+    kubectl -n thingsboard get pods -w
+
+Remove all Kubernetes workloads cleanly:
+
+    make k8s-destroy

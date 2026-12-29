@@ -1,0 +1,39 @@
+# One-shot Kubernetes Job that initializes the ThingsBoard PostgreSQL schema.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tb-db-setup
+  namespace: thingsboard
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: tb-db-setup
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: tb-db-setup
+          image: thingsboard/tb-node:4.3.1.9
+          envFrom:
+            - configMapRef:
+                name: tb-common-config
+          env:
+            - name: INSTALL_TB
+              value: "true"
+            - name: LOAD_DEMO
+              value: "true"
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tb-db-secret
+                  key: password
+            - name: JAVA_OPTS
+              value: "-Xms256m -Xmx768m"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"

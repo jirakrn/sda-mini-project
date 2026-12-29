@@ -1,11 +1,14 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-load test-stress \
-	simulate setup-alarm setup-customers backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
+.PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-v2 test-load test-stress \
+	simulate setup-alarm setup-customers sync-tokens backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
+	v2-tf-init v2-tf-validate v2-plan v2-apply v2-destroy k8s-deploy k8s-status k8s-destroy client-vm-up client-vm-down client-vm-status client-vm-ssh \
 	demo-guide demo-01-tests demo-02-cloud-status demo-03-security demo-04-pipeline demo-05-alarm demo-06-recovery demo-07-finops
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
+TF_V2_DIR := terraform-v2
+CLIENT_VM_NAME ?= sda-iot-client-vm
 SIMULATOR_DEVICES ?= 3
 SIMULATOR_INTERVAL ?= 2
 SIMULATOR_COUNT ?= 0
@@ -86,6 +89,7 @@ test-unit: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_customers.py' -v
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_phase5_v2.py' -v
 
 test-functional: deps
 	@set -eu; \
@@ -118,11 +122,17 @@ test-security: deps
 test-recovery: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_recovery.py' -v
 
+test-v2: deps
+	pixi run --locked python -m unittest discover -s tests/functional -p 'test_phase5_v2.py' -v
+
 setup-alarm: deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/setup_alarm.py --trigger
 
 setup-customers: deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/setup_customers.py
+
+sync-tokens: deps
+	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/sync_device_tokens.py --devices "$(SIMULATOR_DEVICES)"
 
 backup:
 	./scripts/backup cloud
@@ -258,6 +268,49 @@ demo-06-recovery:
 
 demo-07-finops:
 	./scripts/demo 07-finops
+
+# Phase 5 (V2) isolated GKE, Kubernetes microservices, and Edge Client VM #2 targets.
+v2-tf-init:
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) init
+
+v2-tf-validate:
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) fmt -check -recursive
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) validate
+
+v2-plan:
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) plan
+
+v2-apply:
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) apply
+
+v2-destroy:
+	pixi run --locked terraform -chdir=$(TF_V2_DIR) destroy
+
+k8s-deploy:
+	./scripts/k8s_deploy.sh deploy
+
+k8s-status:
+	./scripts/k8s_deploy.sh status
+
+k8s-destroy:
+	./scripts/k8s_deploy.sh destroy
+
+client-vm-up:
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances start "$(CLIENT_VM_NAME)" --project="$$PROJECT_ID" --zone="$$ZONE"'
+
+client-vm-down:
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances stop "$(CLIENT_VM_NAME)" --project="$$PROJECT_ID" --zone="$$ZONE"'
+
+client-vm-status:
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute instances describe "$(CLIENT_VM_NAME)" --project="$$PROJECT_ID" --zone="$$ZONE" \
+			--format="table(name,zone.basename(),status,networkInterfaces[0].accessConfigs[0].natIP:label=EXTERNAL_IP)"'
+
+client-vm-ssh:
+	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
+		gcloud compute ssh "$(CLIENT_VM_NAME)" --project="$$PROJECT_ID" --zone="$$ZONE" --tunnel-through-iap'
 
 destroy:
 	pixi run --locked terraform -chdir=$(TF_DIR) destroy

@@ -1,0 +1,31 @@
+# Outputs for Phase 5 (V2) GKE cluster and Edge Client VM #2.
+
+output "gke_cluster_name" {
+  description = "Name of the GKE cluster."
+  value       = google_container_cluster.primary.name
+}
+
+output "gke_cluster_zone" {
+  description = "Zone of the GKE cluster."
+  value       = google_container_cluster.primary.location
+}
+
+output "gke_get_credentials_command" {
+  description = "Command to configure kubectl for the GKE cluster."
+  value       = "gcloud container clusters get-credentials ${google_container_cluster.primary.name} --zone=${google_container_cluster.primary.location} --project=${var.project_id}"
+}
+
+output "client_vm_name" {
+  description = "Name of Edge Client VM #2."
+  value       = google_compute_instance.client_vm.name
+}
+
+output "client_vm_service_account" {
+  description = "Least-privilege service account attached to Edge Client VM #2."
+  value       = google_service_account.client_vm.email
+}
+
+output "client_vm_ssh_command" {
+  description = "IAP-tunneled SSH command for Edge Client VM #2."
+  value       = "gcloud compute ssh ${google_compute_instance.client_vm.name} --zone=${var.zone} --project=${var.project_id} --tunnel-through-iap"
+}

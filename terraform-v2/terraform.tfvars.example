@@ -1,0 +1,14 @@
+# Copy this file to terraform-v2/terraform.tfvars and set your project ID.
+project_id = "sda-iot-240-229-042-098-135"
+region     = "asia-southeast1"
+zone       = "asia-southeast1-b"
+
+# FinOps defaults: zonal GKE cluster (free control plane) + Spot worker nodes.
+gke_machine_type  = "e2-standard-2"
+gke_initial_nodes = 2
+gke_min_nodes     = 1
+gke_max_nodes     = 3
+gke_use_spot      = true
+
+client_vm_machine_type = "e2-small"
+git_branch             = "main"

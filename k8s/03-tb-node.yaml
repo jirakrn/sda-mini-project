@@ -1,0 +1,92 @@
+# ThingsBoard CE core and rule-engine StatefulSet.
+# Device transports are disabled here because dedicated tb-http-transport and
+# tb-mqtt-transport pods handle protocol ingestion and scale via HPA.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tb-node
+  namespace: thingsboard
+spec:
+  type: ClusterIP
+  selector:
+    app: tb-node
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: rpc
+      port: 9001
+      targetPort: 9001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tb-node
+  namespace: thingsboard
+spec:
+  serviceName: tb-node
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tb-node
+  template:
+    metadata:
+      labels:
+        app: tb-node
+    spec:
+      containers:
+        - name: tb-node
+          image: thingsboard/tb-node:4.3.1.9
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: rpc
+              containerPort: 9001
+          envFrom:
+            - configMapRef:
+                name: tb-common-config
+          env:
+            - name: TB_SERVICE_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: TB_SERVICE_TYPE
+              value: "monolith"
+            - name: HTTP_ENABLED
+              value: "false"
+            - name: MQTT_ENABLED
+              value: "false"
+            - name: COAP_ENABLED
+              value: "false"
+            - name: LWM2M_ENABLED
+              value: "false"
+            - name: SNMP_ENABLED
+              value: "false"
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tb-db-secret
+                  key: password
+            - name: JAVA_OPTS
+              value: "-Xms512m -Xmx1280m"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "1500m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: 8080
+            initialDelaySeconds: 45
+            periodSeconds: 15
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 8080
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            failureThreshold: 5

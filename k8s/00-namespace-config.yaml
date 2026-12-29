@@ -1,0 +1,29 @@
+# Namespace and shared configuration for ThingsBoard CE 4.3.1.9 microservices.
+# Database credentials are injected at deploy time into Secret "tb-db-secret"
+# by scripts/k8s_deploy.sh and are never committed to Git.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: thingsboard
+  labels:
+    app.kubernetes.io/part-of: sda-hybrid-iot-platform
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tb-common-config
+  namespace: thingsboard
+data:
+  DATABASE_TS_TYPE: "sql"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/thingsboard"
+  SPRING_DATASOURCE_USERNAME: "postgres"
+  TB_QUEUE_TYPE: "kafka"
+  TB_KAFKA_SERVERS: "kafka:9092"
+  CACHE_TYPE: "redis"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  ZOOKEEPER_ENABLED: "true"
+  ZOOKEEPER_URL: "zookeeper:2181"
+  ZOOKEEPER_RECALCULATE_DELAY_MS: "3000"
+  JS_EVALUATOR: "remote"
+  REMOTE_JS_EVAL_REQUEST_TOPIC: "js_eval.requests"
