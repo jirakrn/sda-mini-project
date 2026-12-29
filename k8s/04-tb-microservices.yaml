@@ -2,6 +2,30 @@
 # tb-http-transport (device REST telemetry), tb-mqtt-transport (MQTT devices),
 # tb-web-ui (dashboard frontend), and tb-js-executor (rule-engine scripts).
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tb-transport-config
+  namespace: thingsboard
+data:
+  tb-http-transport.conf: |
+    export JAVA_OPTS="$JAVA_OPTS -Xms256m -Xmx512m"
+  tb-mqtt-transport.conf: |
+    export JAVA_OPTS="$JAVA_OPTS -Xms256m -Xmx512m"
+  logback.xml: |
+    <!DOCTYPE configuration>
+    <configuration scan="true" scanPeriod="10 seconds">
+        <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder>
+                <pattern>%d{ISO8601} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            </encoder>
+        </appender>
+        <logger name="org.thingsboard.server" level="INFO" />
+        <root level="INFO">
+            <appender-ref ref="STDOUT" />
+        </root>
+    </configuration>
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: tb-http-transport
@@ -46,8 +70,6 @@ spec:
                   fieldPath: metadata.name
             - name: HTTP_BIND_PORT
               value: "8081"
-            - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m"
           resources:
             requests:
               cpu: "250m"
@@ -65,6 +87,19 @@ spec:
               port: 8081
             initialDelaySeconds: 45
             periodSeconds: 20
+          volumeMounts:
+            - name: transport-config
+              mountPath: /config/tb-http-transport.conf
+              subPath: tb-http-transport.conf
+              readOnly: true
+            - name: transport-config
+              mountPath: /config/logback.xml
+              subPath: logback.xml
+              readOnly: true
+      volumes:
+        - name: transport-config
+          configMap:
+            name: tb-transport-config
 ---
 apiVersion: v1
 kind: Service
@@ -111,8 +146,6 @@ spec:
                   fieldPath: metadata.name
             - name: MQTT_BIND_PORT
               value: "1883"
-            - name: JAVA_OPTS
-              value: "-Xms256m -Xmx512m"
           resources:
             requests:
               cpu: "200m"
@@ -130,6 +163,19 @@ spec:
               port: 1883
             initialDelaySeconds: 45
             periodSeconds: 20
+          volumeMounts:
+            - name: transport-config
+              mountPath: /config/tb-mqtt-transport.conf
+              subPath: tb-mqtt-transport.conf
+              readOnly: true
+            - name: transport-config
+              mountPath: /config/logback.xml
+              subPath: logback.xml
+              readOnly: true
+      volumes:
+        - name: transport-config
+          configMap:
+            name: tb-transport-config
 ---
 apiVersion: v1
 kind: Service
@@ -143,7 +189,7 @@ spec:
   ports:
     - name: http
       port: 8080
-      targetPort: 8080
+      targetPort: 8090
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -165,10 +211,10 @@ spec:
           image: thingsboard/tb-web-ui:4.3.1.9
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8090
           env:
-            - name: HTTP_PORT
-              value: "8080"
+            - name: HTTP_BIND_PORT
+              value: "8090"
             - name: TB_ENABLE_PROXY
               value: "false"
             - name: LOGGER_LEVEL
@@ -183,14 +229,14 @@ spec:
           readinessProbe:
             httpGet:
               path: /
-              port: 8080
-            initialDelaySeconds: 15
+              port: 8090
+            initialDelaySeconds: 10
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /
-              port: 8080
-            initialDelaySeconds: 30
+              port: 8090
+            initialDelaySeconds: 25
             periodSeconds: 20
 ---
 apiVersion: apps/v1
