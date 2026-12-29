@@ -1,97 +1,159 @@
 SDA HYBRID IoT PLATFORM
 =======================
 
-This is a mini-project for the Software Defined Architecture course.
+This is a mini-project for the Software Defined Architecture (SDA) course
+(240-229, Sec 02, Group 7: Docky, Department of Computer Engineering, PSU).
 
-The platform core is ThingsBoard Community Edition. It runs in Docker
-on a Google Cloud VM. A device simulator runs at the edge, on your
-computer. The simulator sends sensor data to the platform with MQTT.
+The platform core is ThingsBoard Community Edition (CE). It runs in Docker on
+a Google Cloud Compute Engine virtual machine (VM) behind an Nginx TLS reverse
+proxy (`https://iot.jirakornsukmee.com`). A Python device simulator sends
+seven telemetry metrics and four device attributes through a local Mosquitto
+broker, an edge bridge, Google Cloud Pub/Sub, and a Cloud Function Gen 2.
 
-This repository holds the deployment and integration code:
+REPOSITORY STRUCTURE
+--------------------
 
-    terraform/          Google Cloud infrastructure code
-    simulator/          edge device simulator
-    edge/               edge Mosquitto broker config and Compose file
-    proxy/              Nginx TLS reverse proxy template for Phase 3
-    functions/          Cloud Function source code
-    scripts/            backup and deploy scripts
-    docs/               documentation
-    compose.yaml        local ThingsBoard stack
-    compose.cloud.yaml  cloud TLS overlay for Phase 3
-    Makefile            all commands start here
+    terraform/          Google Cloud infrastructure code (VPC, VM, Pub/Sub, GCS)
+    simulator/          Multi-threaded IoT device simulator (7 metrics + 4 attrs)
+    edge/               Edge Mosquitto broker config and Compose file
+    proxy/              Nginx TLS 1.3 reverse proxy and rate-limit template
+    functions/          Cloud Function Gen 2 source code (Pub/Sub -> HTTPS API)
+    scripts/            Deploy, backup, restore, alarm, RBAC, bridge, and demo scripts
+    tests/              Unit, functional, security, recovery, RBAC, and Locust tests
+    docs/               Documentation, Excalidraw diagrams, and presentation slides
+    compose.yaml        Local ThingsBoard CE + PostgreSQL 16 stack
+    compose.cloud.yaml  Cloud TLS overlay (Nginx + Certbot + loopback-only ports)
+    pixi.toml           Python and Terraform environment definition
+    pixi.lock           Locked dependency versions
+    Makefile            Single command entry point for all project tasks
 
-Read the README file in each folder for details.
-Read the documents in docs/ for the full picture.
-Read `docs/DEVELOPMENT.md` for Pixi setup and local commands.
-Read `tests/README.md` for the test plan and commands.
+Key documents and visuals:
+
+    docs/ARCHITECTURE.md              Current live system design (V1)
+    docs/DEPLOYMENT.md                Phased deployment guide and Make reference
+    docs/IMPLEMENTATION_PLAN.md       Task checklist and live verification records
+    docs/PHASE5_SCALING_PLAN.md       Planned V2 upgrade (Client VM #2, K8s HPA, LB)
+    docs/RUBRIC.md                    Course rubric mapping (Categories I-VI)
+    docs/DEVELOPMENT.md               Pixi setup and local development workflow
+    docs/architecture.excalidraw      Current V1 system architecture diagram
+    docs/pipeline.excalidraw          Detailed GCP service pipeline diagram
+    docs/architecture-v2-k8s.excalidraw  Planned V2 scalable K8s architecture diagram
+    docs/presentation/SDA_Hybrid_IoT_Platform.pptx  Presentation slide deck
 
 QUICK START
 -----------
 
-First install Docker and Pixi. Docker runs ThingsBoard. Pixi manages the
-Python version and test tools. Install Docker Desktop or Docker Engine by
-following the instructions for your operating system. Install Pixi with the
-official instructions at https://pixi.sh/latest/installation/.
+First install Docker and Pixi. Docker runs ThingsBoard and PostgreSQL. Pixi
+manages the locked Python and Terraform tools. Install Pixi from
+https://pixi.sh/latest/installation/:
 
-On Linux or macOS, the Pixi installer is:
+On Linux or macOS:
 
     curl -fsSL https://pixi.sh/install.sh | sh
 
-On Windows PowerShell, use:
+On Windows PowerShell:
 
     powershell -ExecutionPolicy Bypass -c "irm -useb https://pixi.sh/install.ps1 | iex"
 
-Restart the terminal after you install Pixi. Then go to the project folder
-and run:
+Restart your terminal after installing Pixi. Then run from the project folder:
 
-    make setup             Install the locked Python environment
-    make up                Start the local ThingsBoard stack
-    make test              Check local services, then stop containers
-    make test-functional   Run functional checks, then stop containers
+    make setup             Install the locked Pixi environment
+    make up                Start the local ThingsBoard + PostgreSQL stack
+    make test-unit         Run all 7 offline unit and config test suites
+    make test-functional   Run full local Docker, API, MQTT, and recovery checks
+    make simulate          Create IoT devices, build dashboard, and send telemetry
+    make setup-alarm       Attach High Temperature (> 35 C) alarm rule and trigger it
+    make setup-customers   Create Customer User 1 and verify Admin vs User 1 RBAC
     make down              Stop the local stack
 
-`make setup` installs the environment from `pixi.toml` and `pixi.lock`. It
-does not install Pixi itself or Docker. Make targets that need Python run
-commands with Pixi. You do not need to activate the environment first.
+`make setup` installs dependencies from `pixi.toml` and `pixi.lock`. It does
+not install Docker or Pixi. All Make targets run through Pixi automatically.
+For manual commands inside the environment, use `pixi run --locked COMMAND`.
 
-To activate the environment for manual work, run `pixi shell` in the project
-folder. Run `exit` to leave the shell. To run one command without opening a
-shell, use `pixi run --locked COMMAND`, for example `pixi run --locked python
---version`. See `docs/DEVELOPMENT.md` for more Pixi commands.
+CLOUD AND DEMO COMMANDS
+-----------------------
 
-STATUS
-------
+    make tf-validate       Check Terraform formatting and syntax
+    make plan              Preview restricted Google Cloud changes
+    make deploy            Apply Terraform changes and deploy ThingsBoard to VM
+    make gvm-up / gvm-down Start or stop the cloud VM (FinOps cost control)
+    make gvm-status        Show cloud VM status and static IP
+    make gvm-ssh           Open an IAP-tunneled SSH shell to the cloud VM
+    make edge-up           Start local edge Mosquitto broker (127.0.0.1:1884)
+    make edge-bridge       Forward edge MQTT messages to Google Cloud Pub/Sub
+    make backup            Dump VM PostgreSQL and upload to Cloud Storage bucket
+    make gvm-snapshot      Create an on-demand GCE boot-disk snapshot
+    make demo-guide        Print the ordered screenshot capture checklist
+    make demo-01-tests ... make demo-07-finops  Run ordered demo verification steps
 
-Implemented and verified: local Docker Compose stack (Phase 0), Terraform VM
-deployment and lifecycle targets (Phase 1), IoT device simulator, edge
-Mosquitto Compose stack, Google Cloud Pub/Sub -> Cloud Function Gen 2 ->
-HTTPS ThingsBoard pipeline (Phase 2a), and live Phase 3 Nginx TLS proxy
-(`https://iot.jirakornsukmee.com`, MQTT/TLS 8883, multi-user 403 check).
-Remaining: Phase 2b PSU Proxmox edge-host test and Phase 4 backup, snapshot,
-and ThingsBoard alarm demo. Change default ThingsBoard passwords before
-leaving the VM online or presenting. See docs/DEPLOYMENT.md and
-docs/IMPLEMENTATION_PLAN.md for details.
+See `docs/DEPLOYMENT.md` for the full Makefile reference.
+
+CURRENT STATUS
+--------------
+
+Implemented and verified live:
+
+- **Phase 0 (Local stack):** Docker Compose stack (`ThingsBoard CE 4.3.1.9` +
+  `PostgreSQL 16`), 7 unit test suites (`make test-unit`), and full Docker
+  functional and crash-restart tests (`make test-functional`).
+- **Phase 1 (IaC and Cloud VM):** Terraform provisions VPC, IP-restricted
+  firewall, static IP, 3 least-privilege Service Accounts, Secret Manager, and
+  `sda-iot-vm` (`e2-medium`, `asia-southeast1-b`).
+- **Phase 2a (Edge-to-Cloud Pipeline):** Multi-threaded Python simulator sends
+  7 telemetry metrics (`temperature`, `humidity`, `co2`, `pm25`, `pressure`,
+  `rssi`, `battery`) and 4 server attributes (`location`, `zone`, `model`,
+  `firmware`) via Mosquitto -> `scripts/edge_bridge.py` -> Google Cloud Pub/Sub
+  -> Cloud Function Gen 2 (`sda-iot-telemetry-ingest`) -> HTTPS ThingsBoard API.
+- **Phase 3 (TLS, Domain, and Multi-User RBAC):** Live HTTPS (`TLS 1.3`, HSTS,
+  CSP, rate limiting) and MQTTS (`8883`) on `https://iot.jirakornsukmee.com`
+  with Cloudflare DNS and automated Let's Encrypt renewal. `make setup-customers`
+  isolates Tenant Admin (sees all devices and alarms) from Customer User 1 (sees
+  `iot-sensor-01` only; receives `HTTP 403` on other devices and device
+  creation).
+- **Phase 4 (Recovery, Backups, and Alarms):** `terraform/recovery.tf` creates
+  a private Cloud Storage backup bucket (7-day lifecycle) and 3-day GCE disk
+  snapshot schedule. `make backup`, `make restore-local`, `make gvm-snapshot`,
+  and `make setup-alarm` (High Temperature `> 35 C` CRITICAL alarm) are
+  implemented and tested.
+- **FinOps:** Monthly GCP Billing Budget Alert set to `600 THB` (actual spend
+  `15.30 THB`), right-sized `e2-medium` VM, Cloud Run scale-to-zero (`min=0`),
+  and `make gvm-down` when idle.
+
+Next Phase (Planned — V2 Expansion):
+
+- **Phase 5 (Dual Edge Clients, K8s HPA, and Multi-Layer Load Balancing):**
+  Add a second GCE edge client VM (`sda-iot-client-vm`) to run alongside the
+  local laptop, add a Kubernetes cluster (GKE / K3s) with Horizontal Pod
+  Autoscaler (HPA: `2 -> 6` pods at CPU `> 60%`), and add an External Load
+  Balancer distributing traffic across GCP Kubernetes (80% primary) and PSU
+  Proxmox VE (20% secondary / failover).
+- Read `docs/PHASE5_SCALING_PLAN.md` and open
+  `docs/architecture-v2-k8s.excalidraw` for the full V2 design, load targets
+  (`~150 msg/s`), bottleneck fixes, and cost estimates.
+
+Change default ThingsBoard `sysadmin` and `tenant` passwords before leaving the
+cloud VM online long-term or presenting.
 
 CATEGORY CHECKLIST (Sec02(2-69) — Group 7: Docky)
 -------------------------------------------------
 
-See docs/RUBRIC.md for the full evidence table and exact steps to check each
-box in Categories I-VI.
+See `docs/RUBRIC.md` for full evidence details.
 
-    Category I (3%)   Ready: docker, cloud function, vm (also Cloud Build/Run)
-                      Next: proxmox (run edge stack on PSU Proxmox VM)
+    Category I (3%)   Ready: docker, cloud function, vm, Cloud Build/Cloud Run
+                      Next: proxmox (Secondary Hybrid LB Node 2 live integration)
     Category II (3%)  Ready: terraform, yaml, git, makefile
-                      Optional: Dockerfile
-    Category III (3%) Ready: pub/sub
-                      Optional: autoscaling, load balancer, k8s
-    Category IV (3%)  Ready: IAM, Monitoring (basic), Security
-                      Next: alert, Backup, Snapshot (Phase 4)
-    Category V (3%)   Ready: Multiusers, IoTs, multithreading, parallel programming, FinOps, concurrency
-                      Next: Hybrid Clouds (Phase 2b)
-    Category VI (3%)  Optional: Other I-III (Secret Manager, Pixi, Locust, IAP)
+                      Optional: Dockerfile (planned for Phase 5 K8s gateway pod)
+    Category III (3%) Ready: pub/sub, autoscaling (Cloud Run 0..3)
+                      Next (Phase 5): k8s, HPA autoscaling, multi-layer load balancer
+    Category IV (3%)  Ready: IAM, Monitoring (7 metrics + 4 attrs), Security (TLS 1.3),
+                             alert (High Temp > 35 C + Budget), Backup (GCS), Snapshot (GCE)
+    Category V (3%)   Ready: Multiusers (IAM + Admin/User 1 RBAC), IoTs, multithreading,
+                             parallel programming, FinOps (15.30 / 600 THB), concurrency
+                      Next: Hybrid Clouds (GCP + PSU Proxmox failover demo)
+    Category VI (3%)  Ready: Secret Manager, Pixi locked env, IAP-only SSH, Locust tests
 
 MEMBERS
-------
+-------
 
 6810110042 นายจิรกร สุขมี (Jirakorn Sukmee)
 6810110098 นายณัฐพัชร์ ปิยกาญจน์ (Nattapat Piyakan)
