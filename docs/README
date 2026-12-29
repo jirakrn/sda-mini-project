@@ -1,15 +1,20 @@
 DOCS
 ====
 
-This folder holds the project documentation.
+This folder holds the project documentation, diagrams, and presentation slides.
 
 Files:
 
-    ARCHITECTURE.md  system design and data flow
-    DEPLOYMENT.md    deployment plan in phases
-    IMPLEMENTATION_PLAN.md  implementation tasks and acceptance checks
-    RUBRIC.md        course criteria and their implementation
-    DEVELOPMENT.md   local development rules
+    ARCHITECTURE.md          system design and data flow (V1 live)
+    DEPLOYMENT.md            deployment plan in phases
+    IMPLEMENTATION_PLAN.md   implementation tasks and acceptance checks
+    PHASE5_SCALING_PLAN.md   V2 plan: dual clients, K8s HPA, and multi-layer LB
+    RUBRIC.md                course criteria and evidence checklist
+    DEVELOPMENT.md           local development rules and Pixi usage
+    architecture.excalidraw  current V1 hybrid architecture diagram
+    pipeline.excalidraw      detailed Google Cloud service pipeline diagram
+    architecture-v2-k8s.excalidraw  planned V2 K8s and dual-client diagram
+    presentation/            PowerPoint slide deck for final presentation
 
 All documents are written in ASD-STE100 Simplified Technical
 English style. Keep new documents in the same style.
