@@ -136,6 +136,15 @@ class Phase5ConfigTest(unittest.TestCase):
         self.assertIn("server ${PRIMARY_K8S_MQTT_UPSTREAM} weight=4", lb)
         self.assertIn("server ${SECONDARY_PROXMOX_MQTT_UPSTREAM} weight=1", lb)
 
+    def test_terraform_v2_monitoring_defines_dashboard_uptime_and_alerts(self):
+        tf_mon = (REPO_ROOT / "terraform-v2/monitoring.tf").read_text(encoding="utf-8")
+        self.assertIn('resource "google_monitoring_dashboard" "sda_v2"', tf_mon)
+        self.assertIn('resource "google_monitoring_uptime_check_config" "gke_lb_health"', tf_mon)
+        self.assertIn('resource "google_monitoring_alert_policy" "gke_lb_uptime"', tf_mon)
+        self.assertIn('resource "google_monitoring_alert_policy" "gke_node_high_cpu"', tf_mon)
+        self.assertIn('resource "google_monitoring_alert_policy" "pubsub_backlog"', tf_mon)
+        self.assertIn('path         = "/healthz"', tf_mon)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,3 +29,13 @@ output "client_vm_ssh_command" {
   description = "IAP-tunneled SSH command for Edge Client VM #2."
   value       = "gcloud compute ssh ${google_compute_instance.client_vm.name} --zone=${var.zone} --project=${var.project_id} --tunnel-through-iap"
 }
+
+output "monitoring_dashboard_url" {
+  description = "Direct Google Cloud Console URL for the SDA V2 Cloud Monitoring Dashboard."
+  value       = "https://console.cloud.google.com/monitoring/dashboards/builder/${basename(google_monitoring_dashboard.sda_v2.id)}?project=${var.project_id}"
+}
+
+output "monitoring_alerts_url" {
+  description = "Direct Google Cloud Console URL for Cloud Monitoring Alert Policies."
+  value       = "https://console.cloud.google.com/monitoring/alerting?project=${var.project_id}"
+}

@@ -25,6 +25,7 @@ locals {
     "container.googleapis.com",
     "compute.googleapis.com",
     "iam.googleapis.com",
+    "monitoring.googleapis.com",
     "pubsub.googleapis.com",
     "iap.googleapis.com",
   ])
@@ -251,6 +252,10 @@ resource "google_compute_instance" "client_vm" {
       curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/usr/local sh
     fi
   EOF
+
+  lifecycle {
+    ignore_changes = [metadata_startup_script]
+  }
 
   depends_on = [
     google_project_service.v2_apis,

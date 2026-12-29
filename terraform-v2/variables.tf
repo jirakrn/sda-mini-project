@@ -106,3 +106,9 @@ variable "git_branch" {
   type        = string
   default     = "main"
 }
+
+variable "gke_lb_ip" {
+  description = "External IPv4 address of the GKE tb-router-lb LoadBalancer for Cloud Monitoring Uptime Checks."
+  type        = string
+  default     = ""
+}
