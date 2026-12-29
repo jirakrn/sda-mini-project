@@ -241,7 +241,7 @@ resource "google_compute_instance" "client_vm" {
     export DEBIAN_FRONTEND=noninteractive
     if ! command -v docker >/dev/null 2>&1; then
       apt-get update -y
-      apt-get install -y --no-install-recommends ca-certificates curl git docker.io docker-compose-v2
+      apt-get install -y --no-install-recommends ca-certificates curl git make docker.io
       systemctl enable --now docker
     fi
     if [ ! -d /opt/sda-mini-project ]; then
