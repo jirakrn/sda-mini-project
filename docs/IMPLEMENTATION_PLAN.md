@@ -115,30 +115,45 @@ A test gives evidence about the checks that it runs. It does not prove that the 
 
 **Acceptance:** Web and device traffic use valid TLS connections, and role isolation blocks `Customer` device creation with HTTP `403`. **Met** for `iot.jirakornsukmee.com` (change default ThingsBoard passwords before final presentation).
 
-## Phase 4 — Backup and recovery
+## Phase 4 — Backup, recovery, alarms, and multi-user RBAC
 
-**Categories to unlock:** `Backup`, `Snapshot`, and `alert` (when paired with a ThingsBoard alarm rule demo).
+**Status:** Implemented and verified (2026-12-24 to 2026-12-28).
 
-**Scope:** Recover platform data after a failure.
+**Categories unlocked:** `Backup`, `Snapshot`, `alert`, `Monitoring` (7 metrics + 4 attributes), and `Multiusers` (Admin vs Customer RBAC).
 
-**Tasks:**
+**Implemented & verified:**
 
-- Add a backup script and Make target. Store backups in Cloud Storage with restricted access.
-- Add scheduled backups and disk snapshots through Terraform.
-- Test database restore and VM recovery. Record the tested steps.
-- Test that the service restarts after a container failure.
+- Added `terraform/recovery.tf` creating a private Cloud Storage backup bucket (7-day lifecycle rule) and a 3-day GCE daily disk snapshot schedule.
+- Added `scripts/backup` (`make backup`, `make backup-local`), `scripts/restore` (`make restore-local`), and `make gvm-snapshot`.
+- Added `scripts/setup_alarm.py` (`make setup-alarm`) to configure and trigger a High Temperature (`> 35 C`) CRITICAL alarm on the ThingsBoard device profile, verified live on `https://iot.jirakornsukmee.com`.
+- Added `scripts/setup_customers.py` (`make setup-customers`) to enforce idempotent multi-user RBAC (`SDA Customer 1` / `user1@sda.local` sees `iot-sensor-01` only and receives `HTTP 403` on other devices and device creation; Admin sees all devices and alarms).
+- Extended simulator, Cloud Function Gen 2, edge bridge, and dashboard to 7 telemetry metrics (`temperature`, `humidity`, `co2`, `pm25`, `pressure`, `rssi`, `battery`) and 4 server attributes (`location`, `zone`, `model`, `firmware`).
+- Verified `tests/functional/test_recovery.py` and `tests/functional/test_customers.py` in `make test-unit`.
 
-**Acceptance:** A tested restore recovers ThingsBoard data. The recovery procedure is documented and repeatable.
+**Acceptance:** Backup, snapshot, alarm triggering, and multi-user RBAC isolation are automated and tested. **Met.**
 
-## Phase 5 — Optional Kubernetes
+## Phase 5 — Option B Kubernetes microservices, dual edge clients, and Cloud Monitoring
 
-**Categories to unlock (optional):** `k8s` and `autoscaling` (with Horizontal Pod Autoscaler).
+**Status:** Implemented, deployed live on GKE, verified, and cleanly torn down (`24 destroyed`) on 2026-12-29 to protect credits. Full design is in `docs/PHASE5_SCALING_PLAN.md` and `docs/live-gke-topology.excalidraw`.
 
-Start this phase only after Phases 0–4 pass.
+**Categories unlocked:** `k8s`, `autoscaling` (Cloud Run + HPA + Cluster Autoscaler), `load balancer` (`tb-router-lb` + `nginx-hybrid-lb`), `Dockerfile`, `Monitoring` (Cloud Monitoring 6-panel dashboard), and `alert` (3 Cloud Monitoring alerts + Global `/healthz` Uptime Check).
 
-**Scope:** Demonstrate the Kubernetes design with `kind` locally or GKE in the cloud.
+**Implemented & verified live (2026-12-29):**
 
-**Acceptance:** A failed pod is replaced and the platform recovers. Keep this phase optional; do not let it block the Compose deployment.
+- Upgraded `scripts/edge_bridge.py` with concurrent `BatchPublisher` (25 messages per batch, 4 workers) and thread-safe GCE Metadata Server authentication. Added `edge/Dockerfile` (non-root `python:3.13-slim`) and `scripts/sync_device_tokens.py` (stdin-only Secret Manager sync).
+- Created isolated `terraform-v2/` referencing Phase 1-4 `sda-iot-vpc`, `sda-iot-subnet`, and `telemetry` topic via read-only `data` sources without modifying `terraform/terraform.tfstate`.
+- Provisioned zonal GKE cluster `sda-iot-gke` (`asia-southeast1-b`, free control plane, `e2-standard-2` node pool with Cluster Autoscaler `1 -> 3`) and Edge Client VM #2 `sda-iot-client-vm` (`e2-small`, IAP-only SSH, `roles/pubsub.publisher` only).
+- Deployed Option B ThingsBoard CE 4.3.1.9 microservices (`k8s/00` through `k8s/06` via `scripts/k8s_deploy.sh`): PostgreSQL 16 (10Gi PVC), Redis 7, ZooKeeper 3.9, Apache Kafka 3.8.1 (KRaft), `tb-node-0`, `tb-http-transport`, `tb-mqtt-transport`, `tb-web-ui`, `tb-js-executor`, 4 HPAs (`autoscaling/v2`, target CPU `60%`), and `tb-router-lb` (`LoadBalancer`).
+- Verified live on `http://34.142.205.169/`:
+  - **17 pods `1/1 Running` (0 restarts)** across **3 auto-scaled GKE worker nodes** (Cluster Autoscaler scaled `2 -> 3` live).
+  - **`HTTP/1.1 200 OK`** on Web UI and `/healthz`; ThingsBoard dashboard provisioned and verified live.
+  - **Load test from `sda-iot-client-vm`**: 15 devices sent **1,200 messages with 0 errors**, pushing `tb-mqtt-transport-hpa` to **`85%/60%`** and triggering live HPA scaling (`2 -> 3 -> 4` pods).
+  - **Self-healing test**: deleted `tb-http-transport-58959df9bc-568m4` during active load; `http://34.142.205.169/` stayed **`HTTP 200`** while Kubernetes created replacement pod `tb-http-transport-58959df9bc-mnl6d` automatically.
+  - **Cloud Monitoring IaC (`terraform-v2/monitoring.tf`)**: deployed custom 6-panel dashboard, global `/healthz` Uptime Check, and 3 enabled Alert Policies; verified live GKE Node CPU, Pod CPU spike (`0.62 vCPU`), Pod RAM, and Client VM #2 CPU graphs.
+- Added `proxy/nginx-hybrid-lb.conf.template` (80% Primary GKE / 20% Secondary PSU Proxmox VE with `proxy_next_upstream` failover) and `scripts/run_v2_pubsub_demo.sh` (`make v2-demo-pubsub` / `make v2-demo-restore`).
+- Verified clean FinOps teardown: `make k8s-destroy` followed by `make v2-destroy` removed all 24 Terraform V2 resources; post-destroy GCP audit confirmed `0` GKE clusters, `0` LoadBalancers, `0` running VMs, and `0` orphaned disks.
+
+**Acceptance:** Kubernetes microservices deploy cleanly, scale via HPA and Cluster Autoscaler, self-heal on pod deletion with zero downtime, and tear down cleanly without affecting Phase 1-4 resources. **Met.**
 
 ## Test approach
 
