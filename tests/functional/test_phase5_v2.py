@@ -144,6 +144,15 @@ class Phase5ConfigTest(unittest.TestCase):
         self.assertIn('resource "google_monitoring_alert_policy" "gke_node_high_cpu"', tf_mon)
         self.assertIn('resource "google_monitoring_alert_policy" "pubsub_backlog"', tf_mon)
         self.assertIn('path         = "/healthz"', tf_mon)
+        self.assertIn("legendTemplate", tf_mon)
+
+    def test_v2_pubsub_demo_script_syntax(self):
+        script = REPO_ROOT / "scripts/run_v2_pubsub_demo.sh"
+        content = script.read_text(encoding="utf-8")
+        self.assertIn("sync_device_tokens.py", content)
+        self.assertIn("restore)", content)
+        result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

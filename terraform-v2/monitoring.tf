@@ -30,7 +30,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "LINE"
+                  plotType       = "LINE"
+                  legendTemplate = "Node: $${metric.label.instance_name}"
                 }
               ]
               yAxis = {
@@ -61,7 +62,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "LINE"
+                  plotType       = "LINE"
+                  legendTemplate = "Pod: $${resource.label.pod_name}"
                 }
               ]
               yAxis = {
@@ -92,7 +94,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "LINE"
+                  plotType       = "LINE"
+                  legendTemplate = "Pod: $${resource.label.pod_name}"
                 }
               ]
               yAxis = {
@@ -121,7 +124,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "LINE"
+                  plotType       = "LINE"
+                  legendTemplate = "Client VM: $${metric.label.instance_name}"
                 }
               ]
               yAxis = {
@@ -150,7 +154,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "LINE"
+                  plotType       = "LINE"
+                  legendTemplate = "Topic: $${resource.label.topic_id}"
                 }
               ]
               yAxis = {
@@ -181,7 +186,8 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType = "STACKED_BAR"
+                  plotType       = "STACKED_BAR"
+                  legendTemplate = "Cloud Run ($${metric.label.state})"
                 }
               ]
               yAxis = {
