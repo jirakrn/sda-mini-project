@@ -65,10 +65,9 @@
       [sda-iot-client-vm], [GCE e2-small], [10.10.0.3 (IAP SSH)], [Client 2 บน Cloud ช่วยยิงโหลดคู่กับ Laptop เพื่อดัน HPA],
       [Cloud Pub/Sub], [Serverless Queue], [topic: telemetry], [รับคิวข้อความ IoT กันข้อมูลหายเวลาทราฟฟิกพุ่ง],
       [Cloud Function Gen 2], [Cloud Run (0--10)], [HTTPS POST], [ตรวจ JSON 7 ค่า, ดึง Token จาก Secret Manager แล้วส่งต่อ],
-      [External Hybrid LB], [Nginx TLS 1.3], [:443 / :8883], [ถอดรหัส TLS, แบ่งโหลด 80% GKE / 20% Proxmox + Failover],
-      [sda-iot-gke], [GKE 2--3 Nodes], [34.142.205.169], [คลัสเตอร์หลักรัน ThingsBoard Microservices 17 Pods + 4 HPAs],
+      [External Hybrid LB], [Nginx TLS 1.3], [136.85.81.72 (:443 / :8883)], [ถือโดเมน iot.jirakornsukmee.com แบ่งโหลด 80% GKE / 20% Proxmox + Failover],
+      [sda-iot-gke], [GKE 2--3 Nodes], [136.85.124.55], [คลัสเตอร์หลักรัน ThingsBoard Microservices 17 Pods + 4 HPAs],
       [PSU Proxmox (Node 2)], [On-Premise VM], [:8080 / :1883], [เซิร์ฟเวอร์สำรองใน ม.อ. รัน Docker Compose รับ Failover],
-      [sda-iot-vm (Phase 1--4)], [GCE e2-medium], [136.85.81.72], [VM เดิมบนโดเมน iot.jirakornsukmee.com (เก็บไว้ไม่กระทบ)],
     )
   ],
   caption: [สรุปรายการเครื่องเซิร์ฟเวอร์และบริการหลักทั้งหมดในระบบ],
@@ -100,8 +99,8 @@
       [LB ชั้น 1], [External Hybrid LB], [รับ HTTPS :443 / MQTTS :8883, แบ่งโหลด 80% GKE / 20% Proxmox พร้อม Failover],
       [LB ชั้น 2], [tb-router-lb + tb-router], [กระจายทราฟฟิกเข้า GKE และแยก path ไปยัง HTTP Transport, Core, Web UI, MQTT],
       [LB ชั้น 3], [Cloud Pub/Sub], [บัฟเฟอร์ข้อความจำนวนมากและกระจายเหตุการณ์เข้า Cloud Function],
-      [Scale ชั้น 1], [Cloud Run (Function Gen 2)], [ขยาย instance 0 -> 3 (ปรับได้ถึง 10) ตามโหลด และหดกลับเป็น 0 เมื่อว่าง],
-      [Scale ชั้น 2], [Kubernetes HPA], [ดูค่า CPU ของ Pod เมื่อเกิน 60% จะเพิ่ม Pod อัตโนมัติ (HTTP 2->6, MQTT 2->4)],
+      [Scale ชั้น 1], [Cloud Run (Function Gen 2)], [ขยาย instance 0 -> 10 ตามโหลดจริง (~220 msg/s) และหดกลับเป็น 0 เมื่อว่าง],
+      [Scale ชั้น 2], [Kubernetes HPA], [ดูค่า CPU ของ Pod เมื่อเกิน 60% ขยาย Pod อัตโนมัติ (HTTP 2->6, MQTT 2->4)],
       [Scale ชั้น 3], [GKE Cluster Autoscaler], [เพิ่ม Worker Node 1 -> 3 เครื่อง (e2-standard-2) เมื่อ Pod เกินกำลังเครื่องที่มี],
     )
   ],
@@ -145,15 +144,15 @@
       table.header([*Google Cloud Service*], [*หมวดงาน*], [*หน้าที่ในโครงงานนี้*]),
       [Compute Engine (GCE)], [Compute / VM], [รัน `sda-iot-vm` (ระบบหลัก Phase 1--4), `sda-iot-client-vm` (Client 2 ช่วยยิงโหลด IoT) และตั้ง Disk Snapshot รายวัน],
       [Google Kubernetes Engine (GKE)], [Container / K8s], [รันคลัสเตอร์ `sda-iot-gke` แบบ Zonal (ฟรี Control Plane) จัดการ ThingsBoard Microservices 17 Pods, HPA และ Cluster Autoscaler (1--3 Nodes)],
-      [Cloud Load Balancing], [Networking / LB], [สร้าง Network LB (`tb-router-lb`, IP `34.142.205.169`) กระจายทราฟฟิกเข้า GKE พร้อมตรวจสุขภาพ Pod],
+      [Cloud Load Balancing], [Networking / LB], [สร้าง Network LB (`tb-router-lb`, IP `136.85.124.55`) กระจายทราฟฟิกเข้า GKE พร้อมตรวจสุขภาพ Pod],
       [Cloud Pub/Sub], [Messaging], [เป็นคิวกลาง (`topic: telemetry`) รับข้อความจาก Edge Bridge ทั้ง 2 เครื่อง กันข้อมูลหล่นเวลาทราฟฟิกพุ่งแล้วส่งต่อให้ Cloud Function],
-      [Cloud Functions Gen 2 / Cloud Run], [Serverless], [รันฟังก์ชัน Python ตรวจความถูกต้องของ JSON 7 ค่า แล้วส่งเข้า ThingsBoard ขยายตัวอัตโนมัติ 0--3 (สูงสุด 10) และหดเป็น 0 เมื่อว่าง],
+      [Cloud Functions Gen 2 / Cloud Run], [Serverless], [รันฟังก์ชัน Python ตรวจความถูกต้องของ JSON 7 ค่า แล้วส่งเข้า ThingsBoard ขยายตัวอัตโนมัติ 0--10 instances และหดเป็น 0 เมื่อว่าง],
       [Cloud Build & Artifact Registry], [Build / Image], [สร้างและเก็บคอนเทนเนอร์อิมเมจของ Cloud Function Gen 2 อัตโนมัติตอนรัน Terraform],
-      [Secret Manager], [Security], [เก็บรหัสผ่าน PostgreSQL (`tb-pg-password`) และโทเคนอุปกรณ์ (`tb-device-tokens`) แบบเข้ารหัส ไม่วางรหัสใน Git],
-      [Cloud Storage (GCS)], [Storage / Backup], [เก็บไฟล์สำรองฐานข้อมูล `.sql.gz` บน Private Bucket (ลบไฟล์เก่าอัตโนมัติหลัง 7 วัน) และเก็บซอร์สแพ็กเกจของ Cloud Function],
+      [Secret Manager], [Security], [เก็บรหัสผ่าน PostgreSQL (`sda-iot-pg-password`) และโทเคนอุปกรณ์ (`sda-iot-device-tokens`) แบบเข้ารหัส ไม่วางรหัสใน Git],
+      [Cloud Storage (GCS)], [Storage / Backup], [เก็บไฟล์สำรองฐานข้อมูล `.sql.gz` ของทั้ง GKE และ VM บน Private Bucket (ลบไฟล์เก่าอัตโนมัติหลัง 7 วัน) และเก็บซอร์สของ Cloud Function],
       [VPC & Cloud Firewall], [Networking], [สร้างเครือข่ายส่วนตัว `sda-iot-vpc` (`10.10.0.0/24`) ตั้งกฎ Fail-Closed เปิดเฉพาะพอร์ตที่จำเป็น (`:443`, `:8883`) และปิด `:22` สาธารณะ],
       [IAP & Cloud IAM], [Access Control], [บังคับ SSH ผ่าน IAP (`35.235.240.0/20`) เท่านั้น และแยกสิทธิ์ Service Account 5 ตัวตามหลัก Least Privilege],
-      [Cloud Monitoring & Logging], [Observability], [แสดง Dashboard กราฟสด 6 แผง, ตรวจ Uptime (`/healthz`), ส่งแจ้งเตือน 3 เงื่อนไข (Alert Policies) และรวม Log ทุกบริการ],
+      [Cloud Monitoring & Logging], [Observability], [แสดง Dashboard กราฟสด 12 แผง, ตรวจ Uptime (`/healthz`), ส่งแจ้งเตือน 3 เงื่อนไข (Alert Policies) และรวม Log ทุกบริการ],
       [Cloud Billing & Budgets], [FinOps], [คุมงบประมาณ 600 บาท พร้อมแจ้งเตือนที่ 50%, 90% และ 100% เพื่อคุมค่าใช้จ่ายจริง],
     )
   ],
@@ -258,51 +257,48 @@ make v2-demo-pubsub
 
 == ผล Unit Tests และ Validation
 
-- `make test-unit` ผ่านครบทั้ง 8 suite (57+ เคส, 0 fail): `test_simulator`, `test_configure_access`, `test_functions`, `test_edge_bridge`, `test_security`, `test_recovery`, `test_customers`, `test_phase5_v2`
+- `make test-unit` ผ่านครบทั้ง 8 suite (58+ เคส, 0 fail): `test_simulator`, `test_configure_access`, `test_functions`, `test_edge_bridge`, `test_security`, `test_recovery`, `test_customers`, `test_phase5_v2`
 - `make tf-validate` และ `make v2-tf-validate` ผ่านทั้งคู่ (`Success! The configuration is valid.`)
 - ตรวจสอบไฟล์ YAML ใน `k8s/` ด้วย PyYAML ผ่านครบ 27 Kubernetes resources
 
 == ผล Serverless Autoscaling (Cloud Run)
 
-ทดสอบยิงเซนเซอร์ 10 เครื่องทุก 0.5 วินาที ผ่าน `Edge Bridge -> Pub/Sub -> Cloud Function Gen 2` พบว่า Cloud Run ขยายจาก `0 -> 3` instances อัตโนมัติ และหดกลับเป็น `0` เมื่อหยุดส่ง
+ทดสอบยิงโหลดพร้อมกันจาก 2 Edge Clients (`Laptop` + `sda-iot-client-vm`, รวม 20 เซนเซอร์ พุ่งสูงสุด ~220 ข้อความ/วินาที) ผ่าน `Edge Bridge -> Pub/Sub -> Cloud Function Gen 2` พบว่า Cloud Run ขยายจาก `0 -> 10` instances อัตโนมัติเพื่อระบายคิวอย่างรวดเร็ว และหดกลับเป็น `0` เมื่อหยุดส่ง
 
 #figure(
-  image("images/04_cloud_run_autoscale.png", width: 90%),
-  caption: [Cloud Run ขยายตัวจาก 0 เป็น 3 instances อัตโนมัติระหว่างยิงโหลด],
+  image("images/04_cloud_run_autoscale.png", width: 94%),
+  caption: [Cloud Run ขยายตัวจาก 0 เป็น 10 instances อัตโนมัติระหว่างยิงโหลด 2 Clients เข้า GKE],
 )
 
 == ผล GKE Microservices, HPA, Cluster Autoscaler และ Self-Healing
 
-1. *Deploy บน GKE:* Pod ขึ้น `1/1 Running` ครบ 17 ตัว (0 restarts), Cluster Autoscaler ขยาย Worker Node จาก `2 -> 3` เครื่อง, `tb-router-lb` (`34.142.205.169`) ตอบ `HTTP/1.1 200 OK`
-2. *Load Test จาก Client VM 2:* ยิง 15 เซนเซอร์รวม 1,200 ข้อความ (0 error) ค่า Pod CPU พุ่งถึง `0.62 vCPU` และ `tb-mqtt-transport-hpa` ขึ้นเป็น `85%/60%` ขยาย Pod จาก `2 -> 4` ตัวอัตโนมัติ
-3. *Pod Self-Healing:* สั่งลบ `tb-http-transport-58959df9bc-568m4` กลางการยิงโหลด หน้าเว็บผ่าน LB ยังตอบ `HTTP 200` และ Kubernetes สร้าง Pod ใหม่แทนภายใน 20 วินาที
+1. *Deploy และ Node Auto-Scaling บน GKE:* Pod ขึ้น `1/1 Running` ครบ 17 ตัว, Cluster Autoscaler ขยาย Worker Node จนครบ `3` เครื่อง (รวมทั้งโปรเจกต์ 5 VMs รันพร้อมกันบน GCP) และเข้าถึงผ่านโดเมน `https://iot.jirakornsukmee.com` (`HTTP/2 200`, `x-upstream-addr: 136.85.124.55:80`)
+2. *Dual-Client Load Test:* ยิงโหลด 20 เซนเซอร์จากทั้ง Laptop และ `sda-iot-client-vm` พร้อมกัน (อัตราข้อความเข้า Pub/Sub สูงสุด ~220 msg/s และยิงเข้า GKE ~175 HTTP req/s) ดัน `tb-http-transport-hpa` ขยายจาก `2 -> 6` Pods และ `tb-mqtt-transport-hpa` ขยายเต็ม `2 -> 4` Pods (`160%/60%`)
+3. *Pod Self-Healing:* สั่งลบ `tb-http-transport-58959df9bc-qb4fj` กลางการยิงโหลด หน้าเว็บผ่าน LoadBalancer ยังตอบ `HTTP/1.1 200 OK` ตลอดเวลา และ Kubernetes สร้าง Pod ตัวใหม่ (`...-55s56`) ขึ้นมา `1/1 Running` แทนอัตโนมัติ
 
 #figure(
-  image("images/05_cloud_monitoring_gke.jpg", width: 94%),
-  caption: [กราฟสดบน Cloud Monitoring Dashboard แสดง GKE Nodes CPU, Pod CPU พุ่ง 0.62 vCPU, Pod RAM และ Client VM 2 CPU],
+  image("images/17_gke_5_vms.png", width: 94%),
+  caption: [เครื่อง VM ทั้ง 5 ตัวบน Google Compute Engine (3 Auto-Scaled GKE Worker Nodes, Client VM 2 และ Hybrid LB VM)],
 )
 
 #figure(
-  kind: image,
-  img_placeholder(
-    "images/placeholder_k8s_hpa_terminal.png",
-    "หน้าจอ Terminal คำสั่ง kubectl -n thingsboard get hpa -w และ kubectl delete pod แสดง HPA 2 -> 4 และ Self-Healing",
-  ),
-  caption: [ผล Terminal แสดงการทำงานของ Kubernetes HPA และ Pod Self-Healing],
+  image("images/05_cloud_monitoring_gke.jpg", width: 96%),
+  caption: [Cloud Monitoring Dashboard 12 กราฟ แสดงทราฟฟิก ~220 msg/s, 175 req/s, Cloud Run 0->10, K8s HPA Pod Count, เส้นทริกเกอร์ 60% และ 3 GKE Nodes],
 )
 
-== ผล Hybrid Load Balancing และ Failover กับ PSU Proxmox VE
+#photo_grid(cols: 2, (
+  figure(image("images/15_k8s_hpa_watch.png", width: 100%), caption: [ผล `kubectl get hpa -w` ขยาย `tb-http-transport` เต็ม 6/6 และ `tb-mqtt-transport` เต็ม 4/4 Pods]),
+  figure(image("images/15_k8s_hpa_selfheal.png", width: 100%), caption: [ผลลบ Pod กลางโหลดยังตอบ `HTTP/1.1 200 OK` และสร้าง Pod ชื่อใหม่แทนอัตโนมัติ]),
+))
 
-1. ส่งคำขอผ่าน `proxy/nginx-hybrid-lb.conf.template` ตรวจ Header `X-Upstream-Addr` พบการกระจายทราฟฟิกตามสัดส่วน 4:1 (80% GKE / 20% PSU Proxmox)
-2. จำลองปิดฝั่ง Primary ครบ 3 ครั้งใน 15 วินาที (`max_fails=3`) ตัว LB ตัดฝั่งหลักออกแล้วส่งงานทั้งหมดไป PSU Proxmox VE โดยหน้าเว็บยังเข้าได้ปกติ
+== ผล Hybrid Load Balancing และ Failover (`https://iot.jirakornsukmee.com` -> GKE)
+
+1. ตั้งค่า Nginx บน `sda-iot-vm` ด้วย `make v2-lb-enable` (`scripts/configure_hybrid_lb.sh`) ถอดรหัส HTTPS TLS 1.3 บนโดเมน `https://iot.jirakornsukmee.com` แล้วส่งทราฟฟิกไปยัง GKE (`136.85.124.55:80`) โดยมีโหนดสำรองเตรียมรับ Failover อัตโนมัติ (และรองรับพารามิเตอร์ `PROXMOX_HOST` เพื่อแบ่งโหลด 80% GKE / 20% PSU Proxmox VE ทันที)
+2. ตรวจสอบ Header ตอบกลับด้วย `curl -sSI https://iot.jirakornsukmee.com/` ได้รับ `HTTP/2 200`, HSTS, CSP และ `x-upstream-addr: 136.85.124.55:80` ยืนยันว่าคำขอผ่าน External Hybrid LB เข้าสู่คลัสเตอร์ GKE จริง
 
 #figure(
-  kind: image,
-  img_placeholder(
-    "images/placeholder_hybrid_failover.png",
-    "ผลทดสอบ curl -I แสดง X-Upstream-Addr สลับระหว่าง GKE (80%) กับ PSU Proxmox (20%) และผล Failover",
-  ),
-  caption: [หลักฐานการกระจายโหลดและ Failover ของ External Hybrid LB ไปยัง PSU Proxmox VE],
+  image("images/20_hybrid_lb_headers.png", width: 92%),
+  caption: [ผลตรวจสอบ Header ของ External TLS 1.3 Hybrid LB บน `https://iot.jirakornsukmee.com` ส่งต่อไปยัง GKE (`136.85.124.55:80`)],
 )
 
 == ผลแยกสิทธิ์ผู้ใช้ (Multi-User RBAC)
@@ -328,6 +324,11 @@ make v2-demo-pubsub
   figure(image("images/10_alarm_cleared.png", width: 100%), caption: [สถานะ Cleared เมื่ออุณหภูมิกลับสู่ปกติ]),
 ))
 
+#figure(
+  image("images/16_cloud_monitoring_alerts.png", width: 94%),
+  caption: [หน้า Google Cloud Monitoring Alerting แสดงกฎแจ้งเตือน 3 ข้อที่สร้างด้วย Terraform และการทริกเกอร์จริงเมื่อโหลดพุ่ง],
+)
+
 // =============================================================================
 // บทที่ 5
 // =============================================================================
@@ -352,13 +353,13 @@ make v2-demo-pubsub
 == การสำรองและกู้คืนข้อมูล (3 ระดับ)
 
 1. *ระดับ Container / Pod:* Docker `restart: unless-stopped` (ผ่านเทสต์ kill PID 1 Postgres) และ K8s Self-Healing
-2. *ระดับฐานข้อมูล:* `scripts/backup` ทำ `pg_dump` บีบอัด `.sql.gz` ขึ้น GCS Private Bucket (เก็บ 7 วัน) และกู้คืนด้วย `scripts/restore`
+2. *ระดับฐานข้อมูล:* `scripts/backup` (`make backup` และ `make k8s-backup`) ทำ `pg_dump` บีบอัด `.sql.gz` จากทั้ง GKE (`postgres-0`, 23.41 MiB) และ VM ขึ้น GCS Private Bucket (เก็บ 7 วัน) และกู้คืนด้วย `scripts/restore`
 3. *ระดับดิสก์และเซิร์ฟเวอร์:* GCE Disk Snapshot รายวัน (เก็บ 3 วัน) + สั่งถ่ายเฉพาะกิจขนาด 3.49 GB (`make gvm-snapshot`) คู่กับเครื่องสำรองบน PSU Proxmox VE
 
-#figure(
-  image("images/11_snapshot.png", width: 82%),
-  caption: [GCE Disk Snapshot ขนาด 3.49 GB สำหรับกู้คืนเครื่อง VM],
-)
+#photo_grid(cols: 2, (
+  figure(image("images/21_gcs_k8s_backup.png", width: 100%), caption: [สำรองฐานข้อมูล GKE PostgreSQL (`.sql.gz`, 23.41 MiB) ขึ้น GCS Private Bucket]),
+  figure(image("images/11_snapshot.png", width: 100%), caption: [GCE Disk Snapshot ขนาด 3.49 GB สำหรับกู้คืนเครื่อง VM]),
+))
 
 == การคุมต้นทุน (FinOps)
 
@@ -389,7 +390,7 @@ make v2-demo-pubsub
       [Category I (3%)], [Docker, Cloud Function, Cloud Build/Cloud Run, VM (sda-iot-vm + Client VM 2), Proxmox (Node 2)], [ครบ],
       [Category II (3%)], [Terraform (V1 + V2), Dockerfile (edge/Dockerfile), YAML (Compose + 7 ไฟล์ k8s/), Git, Makefile], [ครบ],
       [Category III (3%)], [Pub/Sub (BatchPublisher), K8s (GKE 17 Pods / 3 Nodes), Autoscaling (Cloud Run + HPA + Cluster), LB (Network LB + Hybrid LB)], [ครบ],
-      [Category IV (3%)], [Snapshot (3.49 GB), Backup (GCS), Monitoring (7 metrics + Cloud Monitoring 6 กราฟ), Alert (Alarm >35 C + 3 Cloud Alerts + Uptime + Budget), IAM, Security (TLS 1.3 + IAP)], [ครบ],
+      [Category IV (3%)], [Snapshot (3.49 GB), Backup (GCS 23.41 MiB), Monitoring (7 metrics + Cloud Monitoring 12 กราฟ), Alert (Alarm >35 C + 3 Cloud Alerts + Uptime + Budget), IAM (5 SAs), Security (TLS 1.3 + IAP)], [ครบ],
       [Category V (3%)], [Hybrid Clouds (GCP + Proxmox), Multiusers (IAM + Admin/User 1 403), IoTs, Multithreading, Parallel Programming, Concurrency, FinOps (15.30 / 600 บาท)], [ครบ],
       [Category VI (3%)], [Secret Manager, Pixi Locked Env, IAP-Only SSH, Locust Load Test และ 8 Unit Test Suites], [ครบ],
     )
