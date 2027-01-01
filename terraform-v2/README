@@ -1,7 +1,7 @@
-TERRAFORM-V2 (PHASE 5: GKE + EDGE CLIENT VM #2)
-===============================================
+TERRAFORM-V2 (PHASE 5: GKE, CLIENT VM #2, MONITORING & BACKUPS)
+===============================================================
 
-This directory holds isolated Terraform code for Phase 5 (Option B).
+This directory holds isolated Terraform code for Phase 5 (Architecture V2).
 It uses its own Terraform state so it does not modify or conflict with the
 Phase 1-4 state in `terraform/`.
 
@@ -9,20 +9,31 @@ RESOURCES CREATED
 -----------------
 
 1. Zonal GKE cluster (`sda-iot-gke`) in `asia-southeast1-b` (free control plane)
-   with a Spot `e2-standard-2` node pool and Cluster Autoscaler (`1 -> 3` nodes).
+   with an `e2-standard-2` node pool and Cluster Autoscaler (`1 -> 3` nodes).
 2. Dedicated Edge Client VM #2 (`sda-iot-client-vm`, `e2-small`) with IAP-only
    SSH, Shielded VM, OS Login, and a least-privilege Service Account granted
    only `roles/pubsub.publisher` on topic `telemetry`.
+3. Custom 12-panel Google Cloud Monitoring Dashboard (`monitoring.tf`), global
+   HTTP `/healthz` Uptime Check, and 3 enabled Alert Policies.
+4. Private Cloud Storage backup bucket (`*-sda-iot-v2-backups`, 7-day lifecycle
+   TTL) for compressed GKE PostgreSQL dumps (`make k8s-backup`).
 
 USAGE
 -----
 
-    cp terraform-v2/terraform.tfvars.example terraform-v2/terraform.tfvars
+    cp -n terraform-v2/terraform.tfvars.example terraform-v2/terraform.tfvars
     make v2-tf-init
     make v2-tf-validate
     make v2-plan
     make v2-apply
 
-Destroy all temporary Phase 5 resources after testing or presentation:
+TEARDOWN (FINOPS COST CONTROL)
+------------------------------
 
+Always remove Kubernetes LoadBalancer services first, then destroy Terraform V2
+resources when finished testing or presenting:
+
+    make v2-lb-restore
+    make gvm-down
+    make k8s-destroy
     make v2-destroy

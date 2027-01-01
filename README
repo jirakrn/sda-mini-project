@@ -1,51 +1,59 @@
 SDA HYBRID IoT PLATFORM
 =======================
 
-This is a mini-project for the Software Defined Architecture (SDA) course
-(240-229, Sec 02, Group 7: Docky, Department of Computer Engineering, PSU).
+This repository contains the mini-project for the Software Defined Architecture
+(SDA) course (240-229, Sec 02, Group 7: Docky, Department of Computer
+Engineering, Prince of Songkla University).
 
-The platform core is ThingsBoard Community Edition (CE). It runs in Docker on
-a Google Cloud Compute Engine virtual machine (VM) behind an Nginx TLS reverse
-proxy (`https://iot.jirakornsukmee.com`). A Python device simulator sends
-seven telemetry metrics and four device attributes through a local Mosquitto
-broker, an edge bridge, Google Cloud Pub/Sub, and a Cloud Function Gen 2.
+The platform core is ThingsBoard Community Edition (CE) 4.3.1.9. We do not
+modify the ThingsBoard core. All custom work lives in Terraform, Kubernetes
+manifests, the Python simulator, the MQTT-to-Pub/Sub bridge, the Cloud Function,
+Nginx reverse-proxy templates, automation scripts, and tests.
+
+In Architecture V2 (Phase 5), ThingsBoard runs as 17 microservice pods on
+Google Kubernetes Engine (GKE) behind an External Transport Layer Security
+(TLS) 1.3 Hybrid Load Balancer at `https://iot.jirakornsukmee.com`. Two edge
+clients (the local laptop and a Google Compute Engine client virtual machine)
+stream seven telemetry metrics and four device attributes through Mosquitto,
+a batching edge bridge, Google Cloud Pub/Sub, and Cloud Function Gen 2.
 
 REPOSITORY STRUCTURE
 --------------------
 
-    terraform/          Google Cloud infrastructure code (VPC, VM, Pub/Sub, GCS)
+    terraform/          Phase 1-4 Terraform IaC (VPC, VM, Pub/Sub, Function, GCS)
+    terraform-v2/       Isolated Phase 5 Terraform IaC (GKE, Client VM #2,
+                        12-panel Cloud Monitoring, Alerts, V2 Backup Bucket)
+    k8s/                ThingsBoard CE 4.3.1.9 Kubernetes microservices + 4 HPAs
     simulator/          Multi-threaded IoT device simulator (7 metrics + 4 attrs)
-    edge/               Edge Mosquitto broker config and Compose file
-    proxy/              Nginx TLS 1.3 reverse proxy and rate-limit template
+    edge/               Edge Mosquitto broker config, Compose file, and Dockerfile
+    proxy/              Nginx TLS 1.3 proxy and Hybrid Load Balancer templates
     functions/          Cloud Function Gen 2 source code (Pub/Sub -> HTTPS API)
-    scripts/            Deploy, backup, restore, alarm, RBAC, bridge, and demo scripts
-    tests/              Unit, functional, security, recovery, RBAC, and Locust tests
-    docs/               Documentation, Excalidraw diagrams, and presentation slides
+    scripts/            Deploy, K8s, Hybrid LB, backup, restore, alarm, RBAC scripts
+    tests/              8 unit test suites, Docker functional tests, Locust tests
+    docs/               STE documentation, Excalidraw diagrams, report, and slides
     compose.yaml        Local ThingsBoard CE + PostgreSQL 16 stack
     compose.cloud.yaml  Cloud TLS overlay (Nginx + Certbot + loopback-only ports)
-    pixi.toml           Python and Terraform environment definition
-    pixi.lock           Locked dependency versions
+    pixi.toml           Locked Python 3.13 and Terraform environment definition
+    pixi.lock           Locked dependency versions across macOS, Linux, and Windows
     Makefile            Single command entry point for all project tasks
 
 Key documents and visuals:
 
-    docs/ARCHITECTURE.md              Current live system design (V1)
-    docs/DEPLOYMENT.md                Phased deployment guide and Make reference
-    docs/IMPLEMENTATION_PLAN.md       Task checklist and live verification records
-    docs/PHASE5_SCALING_PLAN.md       Planned V2 upgrade (Client VM #2, K8s HPA, LB)
-    docs/RUBRIC.md                    Course rubric mapping (Categories I-VI)
+    docs/ARCHITECTURE.md              System design (V1 VM and V2 GKE K8s)
+    docs/DEPLOYMENT.md                Step-by-step cloud run, load test, and teardown guide
     docs/DEVELOPMENT.md               Pixi setup and local development workflow
-    docs/architecture.excalidraw      Current V1 system architecture diagram
-    docs/pipeline.excalidraw          Detailed GCP service pipeline diagram
-    docs/architecture-v2-k8s.excalidraw  Planned V2 scalable K8s architecture diagram
-    docs/presentation/SDA_Hybrid_IoT_Platform.pptx  Presentation slide deck
+    docs/IMPLEMENTATION_PLAN.md       Phase 0-5 task checklist and live test records
+    docs/PHASE5_SCALING_PLAN.md       V2 dual-client, HPA, and multi-layer LB design
+    docs/RUBRIC.md                    Course rubric mapping (Categories I-VI)
+    docs/architecture-v2-k8s.excalidraw  V2 Hybrid K8s architecture diagram
+    docs/live-gke-topology.excalidraw    Live 17-pod / 3-node GKE topology diagram
+    docs/report/sda_report.pdf        Compiled project report (Typst)
+    docs/presentation/SDA_Hybrid_IoT_Platform.pptx  14-slide presentation deck
 
-QUICK START
------------
+1. LOCAL QUICK START (LAPTOP DOCKER STACK)
+------------------------------------------
 
-First install Docker and Pixi. Docker runs ThingsBoard and PostgreSQL. Pixi
-manages the locked Python and Terraform tools. Install Pixi from
-https://pixi.sh/latest/installation/:
+Install Docker and Pixi first. Install Pixi from https://pixi.sh/latest/installation/:
 
 On Linux or macOS:
 
@@ -55,102 +63,167 @@ On Windows PowerShell:
 
     powershell -ExecutionPolicy Bypass -c "irm -useb https://pixi.sh/install.ps1 | iex"
 
-Restart your terminal after installing Pixi. Then run from the project folder:
+Restart your terminal. Run these commands from the project root:
 
     make setup             Install the locked Pixi environment
-    make up                Start the local ThingsBoard + PostgreSQL stack
-    make test-unit         Run all 7 offline unit and config test suites
-    make test-functional   Run full local Docker, API, MQTT, and recovery checks
+    make test-unit         Run all 8 fast offline unit test suites
+    make up                Start local ThingsBoard + PostgreSQL (http://localhost:9090)
     make simulate          Create IoT devices, build dashboard, and send telemetry
-    make setup-alarm       Attach High Temperature (> 35 C) alarm rule and trigger it
-    make setup-customers   Create Customer User 1 and verify Admin vs User 1 RBAC
-    make down              Stop the local stack
+    make setup-alarm       Configure and trigger High Temperature (> 35 C) alarm
+    make setup-customers   Configure Customer User 1 and verify HTTP 403 RBAC
+    make down              Stop the local Docker stack
 
-`make setup` installs dependencies from `pixi.toml` and `pixi.lock`. It does
-not install Docker or Pixi. All Make targets run through Pixi automatically.
-For manual commands inside the environment, use `pixi run --locked COMMAND`.
+2. HOW TO START THE CLOUD KUBERNETES SERVER (GKE + HTTPS DOMAIN)
+----------------------------------------------------------------
 
-CLOUD AND DEMO COMMANDS
------------------------
+Authenticate with Google Cloud first (`gcloud auth login` and
+`gcloud auth application-default login`). Then run these steps in order:
 
-    make tf-validate       Check Terraform formatting and syntax
-    make plan              Preview restricted Google Cloud changes
-    make deploy            Apply Terraform changes and deploy ThingsBoard to VM
-    make gvm-up / gvm-down Start or stop the cloud VM (FinOps cost control)
-    make gvm-status        Show cloud VM status and static IP
-    make gvm-ssh           Open an IAP-tunneled SSH shell to the cloud VM
-    make edge-up           Start local edge Mosquitto broker (127.0.0.1:1884)
-    make edge-bridge       Forward edge MQTT messages to Google Cloud Pub/Sub
-    make backup            Dump VM PostgreSQL and upload to Cloud Storage bucket
-    make gvm-snapshot      Create an on-demand GCE boot-disk snapshot
-    make demo-guide        Print the ordered screenshot capture checklist
-    make demo-01-tests ... make demo-07-finops  Run ordered demo verification steps
+Step 1 — Provision GKE cluster, Edge Client VM #2, Cloud Monitoring, and V2 GCS bucket:
 
-See `docs/DEPLOYMENT.md` for the full Makefile reference.
+    cp -n terraform-v2/terraform.tfvars.example terraform-v2/terraform.tfvars
+    make v2-tf-init
+    make v2-apply
 
-CURRENT STATUS
---------------
+Step 2 — Connect `kubectl` to the GKE cluster (`sda-iot-gke`):
 
-Implemented and verified live:
+    gcloud container clusters get-credentials sda-iot-gke \
+      --zone=asia-southeast1-b \
+      --project=sda-iot-240-229-042-098-135
 
-- **Phase 0 (Local stack):** Docker Compose stack (`ThingsBoard CE 4.3.1.9` +
-  `PostgreSQL 16`), 7 unit test suites (`make test-unit`), and full Docker
-  functional and crash-restart tests (`make test-functional`).
-- **Phase 1 (IaC and Cloud VM):** Terraform provisions VPC, IP-restricted
-  firewall, static IP, 3 least-privilege Service Accounts, Secret Manager, and
-  `sda-iot-vm` (`e2-medium`, `asia-southeast1-b`).
-- **Phase 2a (Edge-to-Cloud Pipeline):** Multi-threaded Python simulator sends
-  7 telemetry metrics (`temperature`, `humidity`, `co2`, `pm25`, `pressure`,
-  `rssi`, `battery`) and 4 server attributes (`location`, `zone`, `model`,
-  `firmware`) via Mosquitto -> `scripts/edge_bridge.py` -> Google Cloud Pub/Sub
-  -> Cloud Function Gen 2 (`sda-iot-telemetry-ingest`) -> HTTPS ThingsBoard API.
-- **Phase 3 (TLS, Domain, and Multi-User RBAC):** Live HTTPS (`TLS 1.3`, HSTS,
-  CSP, rate limiting) and MQTTS (`8883`) on `https://iot.jirakornsukmee.com`
-  with Cloudflare DNS and automated Let's Encrypt renewal. `make setup-customers`
-  isolates Tenant Admin (sees all devices and alarms) from Customer User 1 (sees
-  `iot-sensor-01` only; receives `HTTP 403` on other devices and device
-  creation).
-- **Phase 4 (Recovery, Backups, and Alarms):** `terraform/recovery.tf` creates
-  a private Cloud Storage backup bucket (7-day lifecycle) and 3-day GCE disk
-  snapshot schedule. `make backup`, `make restore-local`, `make gvm-snapshot`,
-  and `make setup-alarm` (High Temperature `> 35 C` CRITICAL alarm) are
-  implemented and tested.
-- **FinOps:** Monthly GCP Billing Budget Alert set to `600 THB` (actual spend
-  `15.30 THB`), right-sized `e2-medium` VM, Cloud Run scale-to-zero (`min=0`),
-  and `make gvm-down` when idle.
+Step 3 — Deploy ThingsBoard CE 4.3.1.9 microservices (17 pods, 4 HPAs, Network LB):
 
-Next Phase (Planned — V2 Expansion):
+    GCP_PROJECT_ID=sda-iot-240-229-042-098-135 make k8s-deploy
+    make k8s-status
 
-- **Phase 5 (Dual Edge Clients, K8s HPA, and Multi-Layer Load Balancing):**
-  Add a second GCE edge client VM (`sda-iot-client-vm`) to run alongside the
-  local laptop, add a Kubernetes cluster (GKE / K3s) with Horizontal Pod
-  Autoscaler (HPA: `2 -> 6` pods at CPU `> 60%`), and add an External Load
-  Balancer distributing traffic across GCP Kubernetes (80% primary) and PSU
-  Proxmox VE (20% secondary / failover).
-- Read `docs/PHASE5_SCALING_PLAN.md` and open
-  `docs/architecture-v2-k8s.excalidraw` for the full V2 design, load targets
-  (`~150 msg/s`), bottleneck fixes, and cost estimates.
+Step 4 — Connect `https://iot.jirakornsukmee.com` (TLS 1.3 Hybrid LB) to GKE:
 
-Change default ThingsBoard `sysadmin` and `tenant` passwords before leaving the
-cloud VM online long-term or presenting.
+    make v2-lb-enable
+
+`make v2-lb-enable` starts `sda-iot-vm`, configures Nginx as the External TLS 1.3
+Hybrid Load Balancer pointing to the current GKE LoadBalancer IP, provisions 20
+devices (`iot-sensor-01..20`), syncs their tokens to Secret Manager, and points
+Cloud Function Gen 2 (`max-instances=10`) to `https://iot.jirakornsukmee.com`.
+
+Optional — To split traffic 80% GKE / 20% PSU Proxmox VE Node 2:
+
+    PROXMOX_HOST=<PROXMOX_VM_IP> make v2-lb-enable
+
+Create or refresh the 7-metric `IoT Sensor Fleet` dashboard on GKE once:
+
+    TB_BASE_URL=https://iot.jirakornsukmee.com SIMULATOR_COUNT=2 make simulate
+
+Open `https://iot.jirakornsukmee.com` in your browser.
+
+3. HOW TO RUN DUAL-CLIENT LOAD TESTS AND MEASURE CAPACITY
+---------------------------------------------------------
+
+Open three terminal tabs in the project root to drive ~150-220 messages/sec
+across both edge clients and trigger all three auto-scaling layers.
+
+Tab 1 — Watch Kubernetes Horizontal Pod Autoscalers (HPA) live:
+
+    kubectl -n thingsboard get hpa -w
+
+Tab 2 — Run Edge Client #1 on your laptop (10 devices / 0.2s = 50 msg/s):
+
+    make edge-up
+    GCP_PROJECT_ID=sda-iot-240-229-042-098-135 EDGE_BRIDGE_BATCH_SIZE=25 make edge-bridge &
+    BRIDGE_PID=$!
+    sleep 2
+    TB_BASE_URL=https://iot.jirakornsukmee.com MQTT_HOST=127.0.0.1 MQTT_PORT=1884 MQTT_TOPIC=telemetry \
+      pixi run --locked python -m simulator --devices 10 --interval 0.2 --count 600 --payload-format raw
+    kill $BRIDGE_PID 2>/dev/null || true
+
+Tab 3 — Run Edge Client #2 on Google Cloud (`sda-iot-client-vm`, 20 devices / 0.2s = 100 msg/s):
+
+    gcloud compute ssh sda-iot-client-vm \
+      --project=sda-iot-240-229-042-098-135 \
+      --zone=asia-southeast1-b \
+      --tunnel-through-iap \
+      --command='set -euo pipefail
+    export PATH="$HOME/.pixi/bin:/usr/local/bin:$PATH"
+    if ! command -v pixi >/dev/null 2>&1; then curl -fsSL https://pixi.sh/install.sh | sh; fi
+    export PATH="$HOME/.pixi/bin:/usr/local/bin:$PATH"
+    sudo chown -R "$(id -un)" /opt/sda-mini-project
+    cd /opt/sda-mini-project
+    sudo make edge-up
+    pixi install --locked
+    GCP_PROJECT_ID=sda-iot-240-229-042-098-135 USE_GCE_METADATA=true EDGE_BRIDGE_BATCH_SIZE=25 \
+      pixi run --locked python scripts/edge_bridge.py &
+    BRIDGE_PID=$!
+    sleep 2
+    TB_BASE_URL=https://iot.jirakornsukmee.com MQTT_HOST=127.0.0.1 MQTT_PORT=1884 MQTT_TOPIC=telemetry \
+      pixi run --locked python -m simulator --devices 20 --interval 0.2 --count 600 --payload-format raw
+    kill $BRIDGE_PID 2>/dev/null || true'
+
+Optional — Trigger MQTT Transport HPA (`tb-mqtt-transport`: 2 -> 4 pods) directly:
+
+    LB_IP=$(kubectl -n thingsboard get svc tb-router-lb -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+    TB_BASE_URL=https://iot.jirakornsukmee.com MQTT_HOST="$LB_IP" MQTT_PORT=1883 \
+      pixi run --locked python -m simulator --devices 15 --interval 0.1 --count 900
+
+Optional — Test HTTP Requests/sec (RPS) and p95 latency with Locust:
+
+    pixi run --locked locust -f tests/load/locustfile.py --headless \
+      -H https://iot.jirakornsukmee.com -u 50 -r 5 -t 1m --only-summary
+
+Test Kubernetes zero-downtime Pod Self-Healing (deletes 1 pod; replacement gets a new 5-char suffix):
+
+    TARGET_POD=$(kubectl -n thingsboard get pods -l app=tb-http-transport -o jsonpath='{.items[0].metadata.name}')
+    kubectl -n thingsboard delete pod "$TARGET_POD" --wait=false
+    curl -sSI https://iot.jirakornsukmee.com/ | head -n 5
+    kubectl -n thingsboard get pods -l app=tb-http-transport -w
+
+How to view live traffic, scaling counts, and server limits:
+
+- Run `kubectl -n thingsboard top pods` and `kubectl -n thingsboard top nodes`.
+- Open the 12-panel Cloud Monitoring Dashboard URL printed by:
+  `pixi run --locked terraform -chdir=terraform-v2 output monitoring_dashboard_url`
+  Check Panel 1 (Pub/Sub msg/s), Panel 2 (HTTP req/s & 2xx vs 5xx), Panel 3
+  (Cloud Run 0..10), Panel 4 (HPA active pod count 2..6), Panel 5 (CPU ratio vs
+  0.60 trigger line), Panel 7 (p50/p95 latency), and Panel 8 (Pub/Sub backlog).
+
+4. HOW TO BACK UP AND SHUT DOWN CLOUD RESOURCES (FINOPS COST CONTROL)
+---------------------------------------------------------------------
+
+Back up the GKE PostgreSQL database to Google Cloud Storage before teardown:
+
+    make k8s-backup
+
+Option A — Maximum savings (0 THB idle cost; pauses domain and destroys GKE):
+
+    make edge-down         Stop local edge Mosquitto container on laptop
+    make v2-lb-restore     Restore sda-iot-vm Nginx back to local V1 container
+    make gvm-down          Stop sda-iot-vm (keeps disk, certs, and static IP)
+    make k8s-destroy       Delete GKE LoadBalancer and Kubernetes workloads
+    make v2-destroy        Destroy GKE cluster, Client VM #2, and V2 bucket
+
+(To bring `https://iot.jirakornsukmee.com` online quickly later without GKE,
+run `make gvm-up`. To run the full GKE stack again, repeat Section 2.)
+
+Option B — Keep `https://iot.jirakornsukmee.com` online on V1 VM, destroy only GKE:
+
+    make edge-down
+    make v2-lb-restore     Point https://iot.jirakornsukmee.com back to V1 VM
+    make k8s-destroy       Delete GKE LoadBalancer and Kubernetes workloads
+    make v2-destroy        Destroy GKE cluster and Client VM #2
+
+Change default ThingsBoard `sysadmin` and `tenant` passwords before leaving any
+cloud endpoint online long-term or presenting.
 
 CATEGORY CHECKLIST (Sec02(2-69) — Group 7: Docky)
 -------------------------------------------------
 
 See `docs/RUBRIC.md` for full evidence details.
 
-    Category I (3%)   Ready: docker, cloud function, vm, Cloud Build/Cloud Run
-                      Next: proxmox (Secondary Hybrid LB Node 2 live integration)
-    Category II (3%)  Ready: terraform, yaml, git, makefile
-                      Optional: Dockerfile (planned for Phase 5 K8s gateway pod)
-    Category III (3%) Ready: pub/sub, autoscaling (Cloud Run 0..3)
-                      Next (Phase 5): k8s, HPA autoscaling, multi-layer load balancer
-    Category IV (3%)  Ready: IAM, Monitoring (7 metrics + 4 attrs), Security (TLS 1.3),
-                             alert (High Temp > 35 C + Budget), Backup (GCS), Snapshot (GCE)
-    Category V (3%)   Ready: Multiusers (IAM + Admin/User 1 RBAC), IoTs, multithreading,
-                             parallel programming, FinOps (15.30 / 600 THB), concurrency
-                      Next: Hybrid Clouds (GCP + PSU Proxmox failover demo)
-    Category VI (3%)  Ready: Secret Manager, Pixi locked env, IAP-only SSH, Locust tests
+    Category I (3%)   Ready: docker, cloud function, Cloud Build/Cloud Run, vm (V1 + Client VM #2)
+                      Pending teammate VM: proxmox (Secondary Node 2 live link)
+    Category II (3%)  Ready: terraform (V1 + V2), Dockerfile, yaml (Compose + 7 k8s files), git, makefile
+    Category III (3%) Ready: pub/sub (BatchPublisher), k8s (GKE 17 pods), autoscaling (Cloud Run 0..10 + HPA 2..6 + Cluster 1..3), load balancer (Network LB + TLS Hybrid LB)
+    Category IV (3%)  Ready: Snapshot (3.49 GB), Backup (GCS 23.41 MiB), Monitoring (7 metrics + 12-panel Cloud Monitoring), alert (>35 C + 3 Cloud Alerts + Uptime + Budget), IAM (5 SAs), Security (TLS 1.3 + IAP)
+    Category V (3%)   Ready: Multiusers (IAM + Admin/User 1 403), IoTs (20 sensors), multithreading, parallel programming (Dual Clients), FinOps (15.30 / 600 THB), concurrency
+    Category VI (3%)  Ready: Secret Manager, Pixi locked env, IAP-only SSH, Locust load tests
 
 MEMBERS
 -------

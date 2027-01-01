@@ -1,173 +1,230 @@
-# Deployment Plan
+# Deployment, Load Testing, and Teardown Guide
 
-The plan has phases. Each phase gives a system that you can show.
-If a later phase fails, the earlier phases still work.
+This plan builds the platform in phases. Each phase gives a working system.
+Phase 5 (Architecture V2) runs ThingsBoard Community Edition (CE) 4.3.1.9 as
+microservices on Google Kubernetes Engine (GKE) behind an External Transport
+Layer Security (TLS) 1.3 Hybrid Load Balancer (`https://iot.jirakornsukmee.com`).
 
-## Phase 0 — Local test (laptop)
+## Phase 0 — Local stack (laptop)
 
-1. Run `make test-functional`. It starts the local stack, checks web and API access, runs the functional tests, then stops the local containers. It also starts a temporary stack to check database setup, repeat startup, login, and MQTT telemetry storage.
-2. Run `make test` to check the normal local stack. It stops its containers after the check.
-3. Log in to the normal local stack. Open a dashboard and confirm that the demo data appears.
-4. Note: the full stack needs about 4–6 GB of RAM.
-   If the laptop is too small, run this phase on a cheap VM instead.
-   The compose file is the same.
+1. Run `make setup` to install the locked Python 3.13 and Terraform tools.
+2. Run `make test-unit` to run all 8 fast offline unit test suites.
+3. Run `make test-functional` to verify Docker Compose startup, REST API, MQTT
+   telemetry storage, and container crash recovery.
+4. Note: the local stack needs about 4 to 6 GB of RAM.
 
-**Done when:** `make test-functional` passes, and you confirm that the dashboard displays demo data.
+**Status:** Implemented and verified.
 
-## Phase 1 — Terraform and VM deployment
+## Phase 1 — Terraform V1 and Cloud VM
 
-**Status:** Implemented and tested. The VM and related resources were removed
-with `make destroy` after the deployment test. No Phase 1 cloud resources are
-running now.
+Terraform (`terraform/`) creates `sda-iot-vpc`, IP-restricted firewall rules, a
+reserved static IPv4 address (`136.85.81.72`), three least-privilege Service
+Accounts, Google Secret Manager secrets, and `sda-iot-vm` (`e2-medium` in
+`asia-southeast1-b`).
 
-Terraform creates a VPC, firewall rules, a static IP address, a service
-account, a Secret Manager password, and an e2-medium Compute Engine VM. The VM
-installs Docker, clones the selected Git branch, initializes ThingsBoard, and
-starts the local Compose services.
+**Status:** Implemented and verified live.
 
-To deploy, follow `terraform/README` and `docs/DEVELOPMENT.md`. Review
-`make plan` before you run `make deploy`. The default firewall access allows
-web and MQTT traffic only from your current public IPv4 address. The optional
-`ACCESS_MODE=presentation` setting makes the web port public. It does not make
-MQTT public.
+## Phase 2 — Edge simulator and Pub/Sub pipeline
 
-The deployment test created and started the VM, verified the web UI and MQTT
-listener, and then removed the Terraform-managed resources with `make destroy`.
-It did not test HTTPS, MQTT over TLS, backup, restore, or the simulator data
-path. The service used HTTP and MQTT without TLS.
+The simulator (`simulator/`) runs one thread per sensor and publishes 7
+telemetry metrics and 4 device attributes to Mosquitto (`127.0.0.1:1884`).
+`scripts/edge_bridge.py` batches 25 messages per request (`BatchPublisher`) and
+publishes them to Google Cloud Pub/Sub (`telemetry`). Cloud Function Gen 2
+(`sda-iot-telemetry-ingest`) validates payloads, reads tokens from Secret
+Manager, and forwards telemetry over HTTPS.
 
-**Done when:** Terraform creates the infrastructure, the deployment checks
-pass, and `make destroy` removes the test resources.
+**Status:** Implemented and verified live.
 
-## Phase 2a — Simulator and message pipeline
+## Phase 3 — TLS 1.3 domain and Multi-User RBAC
 
-**Status:** Implemented. Component tests passed. The simulator, Mosquitto
-configuration, MQTT-to-Pub/Sub bridge, Cloud Function, and Pub/Sub Terraform
-resources are in the repository. `make test-simulator` passed 10 tests.
-`make test-phase2` passed 24 tests.
+`compose.cloud.yaml` and `proxy/nginx.conf.template` terminate HTTPS (`443`)
+and MQTT over TLS (`8883`) on `https://iot.jirakornsukmee.com` with Let's
+Encrypt certificates. `make setup-customers` isolates Tenant Admin (views all
+devices and alarms) from Customer User 1 (`user1@sda.local`, views only
+`iot-sensor-01` and receives `HTTP 403` on other devices).
 
-**Cloud test:** The project recorded a successful end-to-end test from the
-simulator through Mosquitto, the bridge, Google Cloud Pub/Sub, the Cloud
-Function, and ThingsBoard CE. The dashboard showed telemetry for three devices.
-The test used HTTP to reach ThingsBoard. It did not use TLS. See
-`docs/IMPLEMENTATION_PLAN.md` for the test record.
+**Status:** Implemented and verified live.
 
-The full local message path is not yet tested with a Pub/Sub emulator. Do not
-describe the component tests as an emulator end-to-end test.
+## Phase 4 — Backups, snapshots, and alarms
 
-## Phase 2b — PSU Proxmox edge test
+`terraform/recovery.tf` and `terraform-v2/main.tf` create private Cloud Storage
+backup buckets with a 7-day lifecycle rule and a 3-day GCE daily disk snapshot
+schedule. `make backup` dumps the V1 VM database, `make k8s-backup` dumps the
+GKE `postgres-0` StatefulSet database (`23.41 MiB` verified), `make gvm-snapshot`
+takes an on-demand disk snapshot, and `make setup-alarm` triggers the High
+Temperature (`> 35 C`) CRITICAL alarm.
 
-The PSU Proxmox VM is the required edge host. Deploy the simulator, Mosquitto,
-and bridge there. Configure the bridge to authenticate to Google Cloud without
-putting credentials in the repository. Prefer short-lived credentials where
-the PSU environment supports them. Otherwise, document how to deliver and
-rotate credentials before use. Do not expose the MQTT broker to the public
-internet.
+**Status:** Implemented and verified live.
 
-Send a unique test message from the PSU VM. Confirm the value in cloud
-ThingsBoard. Record the source VM and test output. This edge-host test is not
-yet recorded.
+## Phase 5 — GKE Kubernetes microservices, Dual Edge Clients, and Hybrid LB (V2)
 
-Phase 2 uses HTTP to reach ThingsBoard. Do not send sensitive or production
-data until Phase 3 adds HTTPS. The bridge uses authenticated Google Cloud
-Pub/Sub access.
+**Status:** Implemented and verified live on `https://iot.jirakornsukmee.com` -> GKE.
 
-## Phase 3 — Edge, domain, security
+### 5.1 Start the GKE cluster and HTTPS Hybrid Load Balancer
 
-**Status:** Implemented and verified live on `iot.jirakornsukmee.com` on
-2026-12-23.
+Run these commands from the project root:
 
-1. `compose.cloud.yaml` and `proxy/nginx.conf.template` put Nginx in front of
-   ThingsBoard, terminating HTTPS (`443`) and MQTT over TLS (`8883`) while
-   keeping plain ports bound to `127.0.0.1`.
-2. Cloudflare DNS (`DNS only`, gray cloud) points `iot.jirakornsukmee.com`
-   to the Terraform static IP. Certbot issues and renews a Let's Encrypt
-   certificate automatically.
-3. Live checks passed: `test_security.py` passed 7/7 (HTTP-to-HTTPS `301`,
-   `HTTP/2 200` valid cert, `Customer` role HTTP `403`), `openssl s_client`
-   on port `8883` returned `Verify return code: 0 (ok)`, direct MQTTS (`8883`)
-   and Pub/Sub -> Cloud Function Gen 2 -> HTTPS ThingsBoard telemetry both
-   stored readings in ThingsBoard.
-4. Before leaving the VM online long-term or presenting, change the default
-   `sysadmin` and `tenant` passwords.
+```bash
+# 1. Provision GKE cluster, Edge Client VM #2, 12-panel Monitoring, and V2 GCS bucket
+cp -n terraform-v2/terraform.tfvars.example terraform-v2/terraform.tfvars
+make v2-tf-init
+make v2-apply
 
-**Done when:** the platform works at `https://<your-domain>` with a valid TLS certificate and verified role isolation. **Met** for `iot.jirakornsukmee.com`.
+# 2. Configure kubectl credentials for sda-iot-gke
+gcloud container clusters get-credentials sda-iot-gke \
+  --zone=asia-southeast1-b \
+  --project=sda-iot-240-229-042-098-135
 
-## Phase 4 — Recovery
+# 3. Deploy ThingsBoard CE microservices (17 pods, 4 HPAs, Network LB)
+GCP_PROJECT_ID=sda-iot-240-229-042-098-135 make k8s-deploy
+make k8s-status
 
-1. Backup: run `pg_dump`. Send the file to Cloud Storage.
-   Cloud Scheduler starts this job. Test the restore.
-2. Snapshots: make a GCE disk snapshot. Show the VM restore.
-3. Failure test: stop the server container.
-   Show that the restart policy brings the service back.
-   With GKE, show that Kubernetes reschedules the pod.
+# 4. Route https://iot.jirakornsukmee.com (TLS 1.3 Hybrid LB) to GKE
+make v2-lb-enable
+```
 
-**Done when:** you have a recovery procedure that you practiced.
+To add the PSU Proxmox VE secondary node (80% GKE / 20% Proxmox weighted split
+with automatic failover), run:
 
-## Phase 5 — Kubernetes (optional)
+```bash
+PROXMOX_HOST=<PROXMOX_VM_IP> make v2-lb-enable
+```
 
-Do this phase only when Phases 0–4 work.
+### 5.2 Run Dual-Client Load Tests (Laptop + Cloud Client VM #2)
 
-1. Local: run a `kind` cluster that copies the target design.
-2. Cloud: use GKE with the official `thingsboard/thingsboard-ce-k8s` scripts.
-3. Test: delete a pod during the presentation.
-   Show that the system heals and scales while the dashboards run.
+1. **Terminal 1 (Watch HPA scaling):**
+   ```bash
+   kubectl -n thingsboard get hpa -w
+   ```
+2. **Terminal 2 (Client #1 — Local Laptop, 50 msg/s):**
+   ```bash
+   make edge-up
+   GCP_PROJECT_ID=sda-iot-240-229-042-098-135 EDGE_BRIDGE_BATCH_SIZE=25 make edge-bridge &
+   BRIDGE_PID=$!
+   sleep 2
+   TB_BASE_URL=https://iot.jirakornsukmee.com MQTT_HOST=127.0.0.1 MQTT_PORT=1884 MQTT_TOPIC=telemetry \
+     pixi run --locked python -m simulator --devices 10 --interval 0.2 --count 600 --payload-format raw
+   kill $BRIDGE_PID 2>/dev/null || true
+   ```
+3. **Terminal 3 (Client #2 — GCE `sda-iot-client-vm`, 100 msg/s):**
+   ```bash
+   gcloud compute ssh sda-iot-client-vm \
+     --project=sda-iot-240-229-042-098-135 \
+     --zone=asia-southeast1-b \
+     --tunnel-through-iap \
+     --command='set -euo pipefail
+   export PATH="$HOME/.pixi/bin:/usr/local/bin:$PATH"
+   if ! command -v pixi >/dev/null 2>&1; then curl -fsSL https://pixi.sh/install.sh | sh; fi
+   export PATH="$HOME/.pixi/bin:/usr/local/bin:$PATH"
+   sudo chown -R "$(id -un)" /opt/sda-mini-project
+   cd /opt/sda-mini-project
+   sudo make edge-up
+   pixi install --locked
+   GCP_PROJECT_ID=sda-iot-240-229-042-098-135 USE_GCE_METADATA=true EDGE_BRIDGE_BATCH_SIZE=25 \
+     pixi run --locked python scripts/edge_bridge.py &
+   BRIDGE_PID=$!
+   sleep 2
+   TB_BASE_URL=https://iot.jirakornsukmee.com MQTT_HOST=127.0.0.1 MQTT_PORT=1884 MQTT_TOPIC=telemetry \
+     pixi run --locked python -m simulator --devices 20 --interval 0.2 --count 600 --payload-format raw
+   kill $BRIDGE_PID 2>/dev/null || true'
+   ```
+4. **Measure HTTP RPS capacity and latency with Locust:**
+   ```bash
+   pixi run --locked locust -f tests/load/locustfile.py --headless \
+     -H https://iot.jirakornsukmee.com -u 50 -r 5 -t 1m --only-summary
+   ```
+5. **Verify Pod Self-Healing (delete one pod during active traffic):**
+   Note: Deployment pod names end with a random 5-character suffix (for example,
+   `tb-http-transport-58959df9bc-qb4fj`). Deleting one pod leaves sibling pods
+   serving `HTTP 200` while Kubernetes creates a replacement pod with a new
+   suffix. StatefulSet pods (`postgres-0`, `kafka-0`, `zookeeper-0`,
+   `tb-node-0`) keep fixed ordinal names.
+   ```bash
+   TARGET_POD=$(kubectl -n thingsboard get pods -l app=tb-http-transport -o jsonpath='{.items[0].metadata.name}')
+   kubectl -n thingsboard delete pod "$TARGET_POD" --wait=false
+   curl -sSI https://iot.jirakornsukmee.com/ | head -n 5
+   kubectl -n thingsboard get pods -l app=tb-http-transport -w
+   ```
 
-## Current Makefile commands
+### 5.3 FinOps Shutdown Procedure (Save Google Cloud Credits)
 
-The Makefile is the one place for implemented project commands:
+GKE worker nodes (`e2-standard-2` x 2..3) and the GCP Network LoadBalancer incur
+hourly charges while active. Always tear down temporary Phase 5 resources after
+testing or presenting:
+
+```bash
+# Optional: save a compressed PostgreSQL dump from GKE first
+make k8s-backup
+
+# 1. Stop local laptop edge broker
+make edge-down
+
+# 2. Restore sda-iot-vm Nginx back to its local V1 ThingsBoard container
+make v2-lb-restore
+
+# 3. Stop sda-iot-vm (skip this line if you want https://iot.jirakornsukmee.com to stay online in V1 mode)
+make gvm-down
+
+# 4. Delete Kubernetes LoadBalancer and pods (removes GCP forwarding rules cleanly)
+make k8s-destroy
+
+# 5. Destroy GKE cluster, Client VM #2, and temporary V2 resources
+make v2-destroy
+```
+
+Note: Because `https://iot.jirakornsukmee.com` points to the reserved static IP
+of `sda-iot-vm` (`136.85.81.72`), you never need to edit DNS when GKE gets a new
+LoadBalancer IP on the next `make k8s-deploy`. Running `make v2-lb-enable`
+discovers the new GKE IP and updates Nginx automatically.
+
+## Makefile Command Reference
 
 ```
-make setup             Install the locked Python environment
-make deps              Install locked Python dependencies
-make up                Start the local stack
-make test              Check local services, then stop containers
-make test-unit         Run all fast offline unit and config tests
-make test-simulator    Run simulator component tests
-make test-pipeline     Run Cloud Function, edge bridge, and access unit tests
-make test-security     Run TLS config and optional live security tests
-make test-recovery     Run backup/restore/alarm unit tests (and optional Docker test)
-make test-functional   Run full local Docker stack, API, MQTT, and recovery checks
-make simulate          Create IoT devices, build the dashboard, and send telemetry
+# Local development and testing
+make setup             Install the locked Python and Terraform environment
+make up                Start local ThingsBoard + PostgreSQL stack
+make down              Stop local containers
+make check             Verify local DB schema, Web UI, MQTT, and REST API
+make test-unit         Run all 8 offline unit and configuration test suites
+make test-functional   Run full local Docker, API, MQTT, and recovery tests
+make test-load         Run a 10-second Locust HTTP smoke test
+make simulate          Provision devices, dashboard, and send MQTT telemetry
 make setup-alarm       Attach High Temperature (> 35 C) alarm rule and trigger it
-make backup            Dump VM PostgreSQL and upload to the Cloud Storage bucket
+make setup-customers   Create Customer User 1 and verify HTTP 403 isolation
+make edge-up           Start local edge Mosquitto broker (127.0.0.1:1884)
+make edge-down         Stop local edge Mosquitto broker
+make edge-bridge       Run batching MQTT-to-Pub/Sub bridge
+
+# Phase 5 (V2) GKE Kubernetes, Hybrid LB, Dual Clients, and FinOps Teardown
+make v2-tf-init        Initialize isolated Terraform V2 providers
+make v2-tf-validate    Check Terraform V2 formatting and syntax
+make v2-plan           Preview GKE, Client VM #2, Monitoring, and V2 GCS changes
+make v2-apply          Provision GKE, Client VM #2, 12-panel Monitoring, and GCS
+make k8s-deploy        Deploy ThingsBoard CE microservices, 4 HPAs, and LB to GKE
+make k8s-status        Show GKE pods, HPAs, and tb-router-lb EXTERNAL-IP
+make k8s-backup        Dump GKE PostgreSQL (.sql.gz) to private V2 GCS bucket
+make v2-lb-enable      Route https://iot.jirakornsukmee.com (TLS 1.3 LB) to GKE
+make v2-lb-restore     Restore https://iot.jirakornsukmee.com back to V1 VM stack
+make v2-demo-pubsub    Point Cloud Function directly to GKE HTTP LoadBalancer IP
+make v2-demo-restore   Restore Cloud Function back to https://iot.jirakornsukmee.com
+make client-vm-up      Start sda-iot-client-vm
+make client-vm-down    Stop sda-iot-client-vm
+make client-vm-status  Show sda-iot-client-vm status and IP
+make client-vm-ssh     Open IAP SSH shell on sda-iot-client-vm
+make k8s-destroy       Remove all Kubernetes workloads and GKE LoadBalancer
+make v2-destroy        Destroy all Terraform V2 cloud resources
+
+# Phase 1-4 (V1) Single-VM management and recovery
+make tf-init           Initialize Terraform V1 providers
+make tf-validate       Check Terraform V1 formatting and syntax
+make plan / apply      Preview or apply V1 Google Cloud changes
+make deploy            Apply V1 Terraform and deploy ThingsBoard to sda-iot-vm
+make gvm-up / gvm-down Start or stop sda-iot-vm (FinOps cost control)
+make gvm-status        Show sda-iot-vm status and static IP (136.85.81.72)
+make gvm-ssh           Open IAP SSH shell on sda-iot-vm
+make backup            Dump sda-iot-vm PostgreSQL to V1 Cloud Storage bucket
 make backup-local      Dump local PostgreSQL to backups/
 make restore-local     Restore local PostgreSQL from BACKUP_FILE=<path>.sql.gz
-make gvm-snapshot      Take an on-demand GCE boot-disk snapshot
-make test-load         Run a short HTTP smoke test, then stop containers
-make test-stress       Run an approved preproduction load test
-make edge-up           Start the local edge Mosquitto broker container
-make edge-down         Stop the local edge Mosquitto broker container
-make edge-bridge       Run the local MQTT-to-Pub/Sub bridge
-make logs              Follow ThingsBoard logs
-make ps                Show Compose service status
-make down              Stop containers and networks
-make tf-init           Initialize Terraform providers
-make tf-validate       Check Terraform formatting and syntax
-make configure-access  Set firewall access to your current IP
-make plan              Preview restricted Google Cloud changes
-make apply             Apply restricted firewall changes
-make deploy            Apply changes and deploy ThingsBoard
-ACCESS_MODE=presentation make deploy  Allow public web access for a demo
-make deploy-vm         Apply access settings and update ThingsBoard
-make sync              Pull latest pushed Git branch on the VM and reload
-make rebuild           Pull latest code on the VM and recreate containers
-make gvm-up            Start the stopped Google Cloud VM
-make gvm-down          Stop the Google Cloud VM without destroying disk or IP
-make gvm-status        Show the Google Cloud VM status and external IP
-make gvm-ssh           Open an IAP SSH shell on the Google Cloud VM
-make gvm-logs          Show container status and recent Nginx/ThingsBoard logs
-make demo-guide        Print the ordered screenshot capture checklist
-make demo-01-tests     Step 1: run Git log, unit tests, and Terraform validation
-make demo-02-cloud-status  Step 2: list cloud VM, Function, Pub/Sub, and IAM
-make demo-03-security  Step 3: check HTTPS redirect, headers, MQTTS 8883, and roles
-make demo-04-pipeline  Step 4: run live Simulator -> Mosquitto -> Pub/Sub -> Function
-make demo-05-alarm     Step 5: configure and trigger High Temperature alarm
-make demo-06-recovery  Step 6: create/list GCE disk snapshot and Cloud Storage backup
-make demo-07-finops    Step 7: show scale-to-zero config and VM RAM/container stats
-make destroy           Remove Terraform-managed Google Cloud resources
+make gvm-snapshot      Create an on-demand GCE boot-disk snapshot
+make demo-guide        Print ordered V1 demo screenshot instructions
 ```
-
-Phases 0, 1, 2a, and 3 are implemented and verified live. The PSU Proxmox
-edge test (Phase 2b) and Phase 4 backup, snapshot, and alarm targets remain
-outstanding.

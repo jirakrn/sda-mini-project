@@ -1,27 +1,30 @@
 PROXY
 =====
 
-This folder holds the Nginx TLS reverse proxy configuration for Phase 3.
+This folder holds the Nginx Transport Layer Security (TLS) 1.3 reverse proxy and
+External Hybrid Load Balancer templates.
 
 Files:
 
-    nginx.conf.template  Template rendered on the VM with DOMAIN_NAME.
+    nginx.conf.template            Single-VM TLS 1.3 reverse proxy (Phase 3 V1).
+    nginx-hybrid-lb.conf.template  Layer-1 External TLS 1.3 Hybrid Load Balancer
+                                   (Phase 5 V2: 80% Primary GKE / 20% Secondary
+                                   PSU Proxmox VE or hot-standby failover).
 
 Ports handled by Nginx:
 
     80    ACME HTTP-01 challenge and 301 redirect to HTTPS.
-    443   HTTPS reverse proxy (HTTP + WebSocket) to thingsboard:8080.
-    8883  MQTT over TLS proxy to thingsboard:1883 on the private Docker network.
+    443   HTTPS TLS 1.3 proxy (HTTP + WebSocket + X-Upstream-Addr header).
+    8883  MQTT over TLS 1.3 stream proxy.
+
+Commands:
+
+    make v2-lb-enable                      Point https://iot.jirakornsukmee.com to GKE
+    PROXMOX_HOST=<IP> make v2-lb-enable    Split 80% GKE / 20% PSU Proxmox VE
+    make v2-lb-restore                     Restore https://iot.jirakornsukmee.com to V1 VM
 
 Security rules:
 
     - TLS certificates stay in /etc/letsencrypt on the VM, never in Git.
     - Rendered proxy/nginx.conf is ignored by Git.
     - Plain HTTP (8080) and plain MQTT (1883) bind to 127.0.0.1 on the VM only.
-    - Let's Encrypt HTTP-01 issuance and renewal require port 80 open to the
-      internet (`ACCESS_MODE=presentation`). Port 80 only serves ACME
-      challenges and redirects all other traffic to HTTPS.
-    - Use a real domain or subdomain when possible. The `<static-ip>.sslip.io`
-      fallback shares Let's Encrypt rate limits across all users.
-    - Nginx listens on IPv4 only because GCE VPC and default Docker bridge
-      networks use IPv4.

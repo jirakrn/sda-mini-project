@@ -12,7 +12,7 @@ MANIFESTS
     02-tb-db-setup-job.yaml    One-shot Job to initialize the database schema
     03-tb-node.yaml            Core and Rule Engine StatefulSet (self-healing)
     04-tb-microservices.yaml   tb-http-transport, tb-mqtt-transport, tb-web-ui, tb-js-executor
-    05-hpa.yaml                Horizontal Pod Autoscalers (target CPU 60%)
+    05-hpa.yaml                4 Horizontal Pod Autoscalers (target CPU 60%)
     06-ingress-lb.yaml         In-cluster Nginx router and LoadBalancer Service
 
 TRAFFIC ROUTING
@@ -25,23 +25,38 @@ The `tb-router-lb` LoadBalancer Service routes traffic by path and port:
 - `/` (Web UI and Dashboards) -> `tb-web-ui:8080` (HPA: 2 -> 4 pods)
 - TCP `:1883` -> `tb-mqtt-transport:1883` (HPA: 2 -> 4 pods)
 
-DEPLOY AND DEMO COMMANDS
-------------------------
+DEPLOY, LOAD TEST, AND TEARDOWN COMMANDS
+----------------------------------------
 
 Deploy to the active `kubectl` context (reads `TB_PG_PASSWORD` from Google
-Secret Manager when `GCP_PROJECT_ID` is set, or from the environment):
+Secret Manager when `GCP_PROJECT_ID` is set):
 
-    make k8s-deploy
+    GCP_PROJECT_ID=sda-iot-240-229-042-098-135 make k8s-deploy
+    make k8s-status
+
+Connect `https://iot.jirakornsukmee.com` (External TLS 1.3 Hybrid LB) to GKE:
+
+    make v2-lb-enable
 
 Watch Horizontal Pod Autoscaler scaling while Client #1 and Client #2 send load:
 
     kubectl -n thingsboard get hpa -w
 
-Demonstrate Kubernetes pod self-healing during the presentation:
+Demonstrate zero-downtime Kubernetes pod self-healing (deletes one pod;
+Kubernetes creates a replacement pod with a new 5-character suffix):
 
-    kubectl -n thingsboard delete pod -l app=tb-http-transport --wait=false
-    kubectl -n thingsboard get pods -w
+    TARGET_POD=$(kubectl -n thingsboard get pods -l app=tb-http-transport -o jsonpath='{.items[0].metadata.name}')
+    kubectl -n thingsboard delete pod "$TARGET_POD" --wait=false
+    curl -sSI https://iot.jirakornsukmee.com/ | head -n 5
+    kubectl -n thingsboard get pods -l app=tb-http-transport -w
 
-Remove all Kubernetes workloads cleanly:
+Back up the GKE PostgreSQL database to Google Cloud Storage:
 
+    make k8s-backup
+
+Restore the HTTPS domain to V1 and remove Kubernetes workloads to save budget:
+
+    make v2-lb-restore
+    make gvm-down
     make k8s-destroy
+    make v2-destroy
