@@ -27,6 +27,7 @@ locals {
     "iam.googleapis.com",
     "monitoring.googleapis.com",
     "pubsub.googleapis.com",
+    "storage.googleapis.com",
     "iap.googleapis.com",
   ])
 
@@ -261,4 +262,28 @@ resource "google_compute_instance" "client_vm" {
     google_project_service.v2_apis,
     google_pubsub_topic_iam_member.client_vm_publisher,
   ]
+}
+
+# ==============================================================================
+# 3. PRIVATE CLOUD STORAGE BACKUP BUCKET FOR GKE POSTGRESQL DUMPS (7-DAY TTL)
+# ==============================================================================
+
+resource "google_storage_bucket" "v2_backups" {
+  name                        = "${var.project_id}-${var.name_prefix}-v2-backups"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = true
+  labels                      = local.common_labels
+
+  lifecycle_rule {
+    condition {
+      age = 7
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  depends_on = [google_project_service.v2_apis]
 }

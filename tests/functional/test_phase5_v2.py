@@ -154,6 +154,15 @@ class Phase5ConfigTest(unittest.TestCase):
         result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_configure_hybrid_lb_script_syntax_and_failover_backup(self):
+        script = REPO_ROOT / "scripts/configure_hybrid_lb.sh"
+        content = script.read_text(encoding="utf-8")
+        self.assertIn("nginx-hybrid-lb.conf.template", content)
+        self.assertIn("server thingsboard:8080 max_fails=3 fail_timeout=15s backup;", content)
+        self.assertIn("restore)", content)
+        result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

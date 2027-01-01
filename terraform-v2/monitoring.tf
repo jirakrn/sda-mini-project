@@ -1,5 +1,6 @@
 # Google Cloud Monitoring resources for Phase 5 (V2):
-# - Custom 6-panel observability dashboard (GKE nodes, K8s pods, Client VM #2, Pub/Sub, Cloud Run)
+# - Custom 12-panel observability & load-testing dashboard (Traffic req/s, Latency,
+#   3-layer Auto-Scaling, HPA 60% trigger line, Pod CPU/RAM/Network, Client VM #2, Backlog)
 # - HTTP Uptime Check for the GKE LoadBalancer (/healthz)
 # - 3 Alert Policies (LB uptime failure, high GKE node CPU, Pub/Sub backlog)
 
@@ -7,35 +8,51 @@ resource "google_monitoring_dashboard" "sda_v2" {
   project = var.project_id
 
   dashboard_json = jsonencode({
-    displayName = "SDA Hybrid IoT Platform — GKE, Client VM #2 & Serverless"
+    displayName = "SDA Hybrid IoT Platform — Live Traffic, Auto-Scaling & GKE Capacity"
     mosaicLayout = {
       columns = 12
       tiles = [
+        # ---------------- ROW 0: INCOMING TRAFFIC & SERVER REQ/S ----------------
         {
           xPos   = 0
           yPos   = 0
           width  = 6
           height = 4
           widget = {
-            title = "GKE Worker Nodes CPU Utilization"
+            title = "1. IoT Traffic In — Pub/Sub Messages/sec"
             xyChart = {
               dataSets = [
                 {
                   timeSeriesQuery = {
                     timeSeriesFilter = {
-                      filter = "metric.type=\"compute.googleapis.com/instance/cpu/utilization\" AND resource.type=\"gce_instance\" AND metric.label.instance_name=starts_with(\"gke-${var.name_prefix}-gke\")"
+                      filter = "metric.type=\"pubsub.googleapis.com/topic/send_message_operation_count\" AND resource.type=\"pubsub_topic\" AND resource.label.topic_id=\"${var.pubsub_topic_name}\""
                       aggregation = {
-                        alignmentPeriod  = "60s"
-                        perSeriesAligner = "ALIGN_MEAN"
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_RATE"
+                        crossSeriesReducer = "REDUCE_SUM"
                       }
                     }
                   }
                   plotType       = "LINE"
-                  legendTemplate = "Node: $${metric.label.instance_name}"
+                  legendTemplate = "Total IoT Messages / sec"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"pubsub.googleapis.com/topic/send_request_count\" AND resource.type=\"pubsub_topic\" AND resource.label.topic_id=\"${var.pubsub_topic_name}\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_RATE"
+                        crossSeriesReducer = "REDUCE_SUM"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "Batch API POSTs / sec (25 msg/batch)"
                 }
               ]
               yAxis = {
-                label = "CPU Utilization"
+                label = "Messages / sec"
                 scale = "LINEAR"
               }
             }
@@ -47,7 +64,364 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "GKE ThingsBoard Pods CPU Core Usage"
+            title = "2. Server Throughput — HTTP Requests/sec to GKE"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\" AND metric.label.response_code_class=\"2xx\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_RATE"
+                        crossSeriesReducer = "REDUCE_SUM"
+                      }
+                    }
+                  }
+                  plotType       = "STACKED_AREA"
+                  legendTemplate = "HTTP 2xx OK (req/sec)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\" AND metric.label.response_code_class!=\"2xx\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_RATE"
+                        crossSeriesReducer = "REDUCE_SUM"
+                      }
+                    }
+                  }
+                  plotType       = "STACKED_AREA"
+                  legendTemplate = "HTTP 4xx/5xx Errors (req/sec)"
+                }
+              ]
+              yAxis = {
+                label = "Requests / sec"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+
+        # ---------------- ROW 4: CLOUD RUN & K8S HPA POD SCALING COUNTS ----------------
+        {
+          xPos   = 0
+          yPos   = 4
+          width  = 6
+          height = 5
+          widget = {
+            title = "3. Scale Layer 1 — Cloud Function Instances (0 -> 10)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\" AND metric.label.state=\"active\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_SUM"
+                      }
+                    }
+                  }
+                  plotType       = "STACKED_BAR"
+                  legendTemplate = "Active Instances (Processing Load)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\" AND metric.label.state=\"idle\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_SUM"
+                      }
+                    }
+                  }
+                  plotType       = "STACKED_BAR"
+                  legendTemplate = "Idle Instances (Warm Standby)"
+                }
+              ]
+              yAxis = {
+                label = "Instances"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+        {
+          xPos   = 6
+          yPos   = 4
+          width  = 6
+          height = 5
+          widget = {
+            title = "4. Scale Layer 2 (HPA) — Active K8s Pod Count (2 -> 6)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/uptime\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-http-transport\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_COUNT"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-http-transport (HPA: 2 -> 6 Pods)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/uptime\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-mqtt-transport\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_COUNT"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-mqtt-transport (HPA: 2 -> 4 Pods)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/uptime\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-web-ui\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_COUNT"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-web-ui (HPA: 2 -> 4 Pods)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/uptime\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-js-executor\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_COUNT"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-js-executor (HPA: 2 -> 4 Pods)"
+                }
+              ]
+              yAxis = {
+                label = "Running Pods"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+
+        # ---------------- ROW 9: HPA 60% TRIGGER & GKE NODE SCALING ----------------
+        {
+          xPos   = 0
+          yPos   = 9
+          width  = 6
+          height = 4
+          widget = {
+            title = "5. HPA Trigger — Pod CPU Ratio (0.6 = 60% Scale-Up)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/cpu/request_utilization\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-http-transport\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-http-transport CPU Ratio"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/cpu/request_utilization\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-mqtt-transport\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-mqtt-transport CPU Ratio"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/cpu/request_utilization\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-web-ui\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-web-ui CPU Ratio"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/container/cpu/request_utilization\" AND resource.type=\"k8s_container\" AND resource.label.namespace_name=\"thingsboard\" AND resource.label.container_name=\"tb-js-executor\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "tb-js-executor CPU Ratio"
+                }
+              ]
+              thresholds = [
+                {
+                  label = "HPA 60% Trigger"
+                  value = 0.6
+                }
+              ]
+              yAxis = {
+                label = "CPU / Requested CPU"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+        {
+          xPos   = 6
+          yPos   = 9
+          width  = 6
+          height = 4
+          widget = {
+            title = "6. Scale Layer 3 — GKE Worker Nodes CPU % (1 -> 3 Nodes)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"compute.googleapis.com/instance/cpu/utilization\" AND resource.type=\"gce_instance\" AND metric.label.instance_name=starts_with(\"gke-${var.name_prefix}-gke\")"
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                        groupByFields      = ["metric.label.instance_name"]
+                      }
+                    }
+                  }
+                  plotType = "LINE"
+                }
+              ]
+              yAxis = {
+                label = "CPU Utilization"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+
+        # ---------------- ROW 13: SERVER LATENCY & PUB/SUB BACKLOG ----------------
+        {
+          xPos   = 0
+          yPos   = 13
+          width  = 6
+          height = 4
+          widget = {
+            title = "7. Server Latency — Ingestion Response Time (p50 & p95 ms)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/request_latencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_PERCENTILE_50"
+                        crossSeriesReducer = "REDUCE_MEAN"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "p50 Median Latency (ms)"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"run.googleapis.com/request_latencies\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_PERCENTILE_95"
+                        crossSeriesReducer = "REDUCE_MAX"
+                      }
+                    }
+                  }
+                  plotType       = "LINE"
+                  legendTemplate = "p95 Tail Latency (ms)"
+                }
+              ]
+              yAxis = {
+                label = "Latency (ms)"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+        {
+          xPos   = 6
+          yPos   = 13
+          width  = 6
+          height = 4
+          widget = {
+            title = "8. Queue Backlog — Pub/Sub Undelivered Messages"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"pubsub.googleapis.com/subscription/num_undelivered_messages\" AND resource.type=\"pubsub_subscription\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MAX"
+                        crossSeriesReducer = "REDUCE_MAX"
+                        groupByFields      = ["resource.label.subscription_id"]
+                      }
+                    }
+                  }
+                  plotType = "LINE"
+                }
+              ]
+              yAxis = {
+                label = "Backlog Messages"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+
+        # ---------------- ROW 17: PER-POD CPU CORES & NETWORK BANDWIDTH ----------------
+        {
+          xPos   = 0
+          yPos   = 17
+          width  = 6
+          height = 4
+          widget = {
+            title = "9. Individual Pod CPU (vCPU — Shows Pod Names on Self-Heal)"
             xyChart = {
               dataSets = [
                 {
@@ -62,8 +436,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType       = "LINE"
-                  legendTemplate = "Pod: $${resource.label.pod_name}"
+                  plotType = "LINE"
                 }
               ]
               yAxis = {
@@ -74,12 +447,45 @@ resource "google_monitoring_dashboard" "sda_v2" {
           }
         },
         {
-          xPos   = 0
-          yPos   = 4
+          xPos   = 6
+          yPos   = 17
           width  = 6
           height = 4
           widget = {
-            title = "GKE ThingsBoard Pods Memory Usage"
+            title = "10. Individual Pod Network In (Bytes/sec)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "metric.type=\"kubernetes.io/pod/network/received_bytes_count\" AND resource.type=\"k8s_pod\" AND resource.label.namespace_name=\"thingsboard\""
+                      aggregation = {
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_RATE"
+                        crossSeriesReducer = "REDUCE_SUM"
+                        groupByFields      = ["resource.label.pod_name"]
+                      }
+                    }
+                  }
+                  plotType = "STACKED_AREA"
+                }
+              ]
+              yAxis = {
+                label = "Bytes / sec"
+                scale = "LINEAR"
+              }
+            }
+          }
+        },
+
+        # ---------------- ROW 21: POD MEMORY & CLIENT VM #2 ----------------
+        {
+          xPos   = 0
+          yPos   = 21
+          width  = 6
+          height = 4
+          widget = {
+            title = "11. Individual Pod RAM Usage (Bytes)"
             xyChart = {
               dataSets = [
                 {
@@ -94,8 +500,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
                       }
                     }
                   }
-                  plotType       = "LINE"
-                  legendTemplate = "Pod: $${resource.label.pod_name}"
+                  plotType = "LINE"
                 }
               ]
               yAxis = {
@@ -107,11 +512,11 @@ resource "google_monitoring_dashboard" "sda_v2" {
         },
         {
           xPos   = 6
-          yPos   = 4
+          yPos   = 21
           width  = 6
           height = 4
           widget = {
-            title = "Edge Client VM #2 (sda-iot-client-vm) CPU Utilization"
+            title = "12. Edge Client VM #2 (sda-iot-client-vm) CPU %"
             xyChart = {
               dataSets = [
                 {
@@ -119,79 +524,18 @@ resource "google_monitoring_dashboard" "sda_v2" {
                     timeSeriesFilter = {
                       filter = "metric.type=\"compute.googleapis.com/instance/cpu/utilization\" AND resource.type=\"gce_instance\" AND metric.label.instance_name=\"${var.name_prefix}-client-vm\""
                       aggregation = {
-                        alignmentPeriod  = "60s"
-                        perSeriesAligner = "ALIGN_MEAN"
+                        alignmentPeriod    = "60s"
+                        perSeriesAligner   = "ALIGN_MEAN"
+                        crossSeriesReducer = "REDUCE_MEAN"
                       }
                     }
                   }
                   plotType       = "LINE"
-                  legendTemplate = "Client VM: $${metric.label.instance_name}"
+                  legendTemplate = "sda-iot-client-vm (Cloud Load Generator #2)"
                 }
               ]
               yAxis = {
                 label = "CPU Utilization"
-                scale = "LINEAR"
-              }
-            }
-          }
-        },
-        {
-          xPos   = 0
-          yPos   = 8
-          width  = 6
-          height = 4
-          widget = {
-            title = "Cloud Pub/Sub Publish Requests (telemetry)"
-            xyChart = {
-              dataSets = [
-                {
-                  timeSeriesQuery = {
-                    timeSeriesFilter = {
-                      filter = "metric.type=\"pubsub.googleapis.com/topic/send_request_count\" AND resource.type=\"pubsub_topic\" AND resource.label.topic_id=\"${var.pubsub_topic_name}\""
-                      aggregation = {
-                        alignmentPeriod  = "60s"
-                        perSeriesAligner = "ALIGN_RATE"
-                      }
-                    }
-                  }
-                  plotType       = "LINE"
-                  legendTemplate = "Topic: $${resource.label.topic_id}"
-                }
-              ]
-              yAxis = {
-                label = "Requests / sec"
-                scale = "LINEAR"
-              }
-            }
-          }
-        },
-        {
-          xPos   = 6
-          yPos   = 8
-          width  = 6
-          height = 4
-          widget = {
-            title = "Cloud Function Gen 2 / Cloud Run Active Instances"
-            xyChart = {
-              dataSets = [
-                {
-                  timeSeriesQuery = {
-                    timeSeriesFilter = {
-                      filter = "metric.type=\"run.googleapis.com/container/instance_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${var.name_prefix}-telemetry-ingest\""
-                      aggregation = {
-                        alignmentPeriod    = "60s"
-                        perSeriesAligner   = "ALIGN_MAX"
-                        crossSeriesReducer = "REDUCE_SUM"
-                        groupByFields      = ["metric.label.state"]
-                      }
-                    }
-                  }
-                  plotType       = "STACKED_BAR"
-                  legendTemplate = "Cloud Run ($${metric.label.state})"
-                }
-              ]
-              yAxis = {
-                label = "Instances"
                 scale = "LINEAR"
               }
             }
@@ -231,6 +575,10 @@ resource "google_monitoring_uptime_check_config" "gke_lb_health" {
   content_matchers {
     content = "ok"
     matcher = "CONTAINS_STRING"
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 
   depends_on = [google_project_service.v2_apis]

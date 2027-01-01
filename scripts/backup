@@ -4,6 +4,8 @@
 
 set -euo pipefail
 
+export PATH="${HOME}/.pixi/bin:${HOME}/google-cloud-sdk/bin:${HOME}/Downloads/google-cloud-sdk/bin:/opt/homebrew/share/google-cloud-sdk/bin:/opt/homebrew/Caskroom/google-cloud-sdk/latest/google-cloud-sdk/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TF_DIR="${ROOT_DIR}/terraform"
 MODE="${1:-cloud}"
@@ -53,8 +55,37 @@ if [[ "$MODE" == "local" ]]; then
   exit 0
 fi
 
+if [[ "$MODE" == "k8s" ]]; then
+  require_cmd kubectl
+  require_cmd gcloud
+  require_cmd gzip
+
+  PROJECT_ID="${GCP_PROJECT_ID:-sda-iot-240-229-042-098-135}"
+  V2_BUCKET="${V2_BACKUP_BUCKET:-${PROJECT_ID}-sda-iot-v2-backups}"
+  K8S_FILENAME="thingsboard-gke-${TIMESTAMP}.sql.gz"
+  TMP_FILE="$(mktemp "/tmp/${K8S_FILENAME}.XXXXXX")"
+  trap 'rm -f "$TMP_FILE"' EXIT
+  chmod 600 "$TMP_FILE"
+
+  echo "Dumping GKE PostgreSQL (thingsboard/postgres-0) -> gs://${V2_BUCKET}/${K8S_FILENAME}..."
+  (
+    umask 077
+    kubectl -n thingsboard exec postgres-0 -- \
+      sh -c 'pg_dump -U postgres -d thingsboard --clean --if-exists | gzip -c' > "$TMP_FILE"
+  )
+  gzip -t "$TMP_FILE"
+  if [[ ! -s "$TMP_FILE" ]]; then
+    echo "GKE backup file is empty." >&2
+    exit 1
+  fi
+  gcloud storage cp "$TMP_FILE" "gs://${V2_BUCKET}/${K8S_FILENAME}" --project="$PROJECT_ID" --quiet
+  echo "Uploaded gs://${V2_BUCKET}/${K8S_FILENAME} ($(wc -c < "$TMP_FILE" | tr -d ' ') bytes)"
+  gcloud storage ls -l "gs://${V2_BUCKET}/" --project="$PROJECT_ID"
+  exit 0
+fi
+
 if [[ "$MODE" != "cloud" ]]; then
-  echo "Usage: $0 [local|cloud]" >&2
+  echo "Usage: $0 [local|cloud|k8s]" >&2
   exit 1
 fi
 

@@ -2,7 +2,7 @@
 
 .PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-v2 test-load test-stress \
 	simulate setup-alarm setup-customers sync-tokens backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
-	v2-tf-init v2-tf-validate v2-plan v2-apply v2-destroy k8s-deploy k8s-status k8s-destroy v2-demo-pubsub v2-demo-restore client-vm-up client-vm-down client-vm-status client-vm-ssh \
+	v2-tf-init v2-tf-validate v2-plan v2-apply v2-destroy k8s-deploy k8s-status k8s-backup k8s-destroy v2-demo-pubsub v2-demo-restore v2-lb-enable v2-lb-restore client-vm-up client-vm-down client-vm-status client-vm-ssh \
 	demo-guide demo-01-tests demo-02-cloud-status demo-03-security demo-04-pipeline demo-05-alarm demo-06-recovery demo-07-finops
 
 LOAD_DEMO ?= true
@@ -292,6 +292,9 @@ k8s-deploy:
 k8s-status:
 	./scripts/k8s_deploy.sh status
 
+k8s-backup:
+	./scripts/backup k8s
+
 k8s-destroy:
 	./scripts/k8s_deploy.sh destroy
 
@@ -300,6 +303,12 @@ v2-demo-pubsub:
 
 v2-demo-restore:
 	./scripts/run_v2_pubsub_demo.sh restore
+
+v2-lb-enable:
+	./scripts/configure_hybrid_lb.sh enable
+
+v2-lb-restore:
+	./scripts/configure_hybrid_lb.sh restore
 
 client-vm-up:
 	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \

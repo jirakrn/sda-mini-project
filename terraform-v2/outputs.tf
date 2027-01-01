@@ -39,3 +39,8 @@ output "monitoring_alerts_url" {
   description = "Direct Google Cloud Console URL for Cloud Monitoring Alert Policies."
   value       = "https://console.cloud.google.com/monitoring/alerting?project=${var.project_id}"
 }
+
+output "v2_backup_bucket" {
+  description = "Private Cloud Storage bucket storing GKE PostgreSQL backups."
+  value       = google_storage_bucket.v2_backups.name
+}
