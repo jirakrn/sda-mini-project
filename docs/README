@@ -8,13 +8,16 @@ Files:
     ARCHITECTURE.md          system design and data flow (V1 live)
     DEPLOYMENT.md            deployment plan in phases
     DEMO_RUNBOOK.md          live demo, load test, HA failover, and GCP monitoring guide
+    DEMO_RUNBOOK_TH.md       Thai presentation demo, load test, HA failover, and monitoring guide
     IMPLEMENTATION_PLAN.md   implementation tasks and acceptance checks
     PHASE5_SCALING_PLAN.md   V2 plan: dual clients, K8s HPA, and multi-layer LB
     RUBRIC.md                course criteria and evidence checklist
     DEVELOPMENT.md           local development rules and Pixi usage
     architecture.excalidraw  current V1 hybrid architecture diagram
     pipeline.excalidraw      detailed Google Cloud service pipeline diagram
-    architecture-v2-k8s.excalidraw  planned V2 K8s and dual-client diagram
+    architecture-v2-k8s.excalidraw  V2 K8s and dual-client architecture diagram
+    live-gke-topology.excalidraw    GKE microservices pods and data-flow diagram
+    scaling-failover-v2.excalidraw  3-layer auto-scaling, LB, and failure/failover diagram
     presentation/            PowerPoint slide deck for final presentation
 
 All documents are written in ASD-STE100 Simplified Technical
