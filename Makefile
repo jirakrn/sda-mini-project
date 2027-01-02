@@ -1,9 +1,8 @@
 # One entry point for all commands. See docs/DEVELOPMENT.md.
 
-.PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-phase2 test-security test-recovery test-v2 test-load test-stress \
-	simulate setup-alarm setup-customers sync-tokens backup backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy deploy-vm sync rebuild gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
-	v2-tf-init v2-tf-validate v2-plan v2-apply v2-destroy k8s-deploy k8s-status k8s-backup k8s-destroy v2-demo-pubsub v2-demo-restore v2-lb-enable v2-lb-restore client-vm-up client-vm-down client-vm-status client-vm-ssh \
-	demo-guide demo-01-tests demo-02-cloud-status demo-03-security demo-04-pipeline demo-05-alarm demo-06-recovery demo-07-finops
+.PHONY: setup deps up down logs ps test check test-unit test-functional test-simulator test-pipeline test-security test-recovery test-v2 test-load test-stress \
+	simulate setup-alarm setup-customers sync-tokens backup-local restore-local gvm-snapshot tf-init tf-validate configure-access plan apply deploy gvm-up gvm-down gvm-status gvm-ssh gvm-logs destroy edge-up edge-down edge-bridge \
+	v2-tf-init v2-tf-validate v2-plan v2-apply v2-destroy k8s-deploy k8s-status k8s-backup k8s-destroy v2-demo-pubsub v2-demo-restore v2-lb-enable v2-lb-restore client-vm-up client-vm-down client-vm-status client-vm-ssh
 
 LOAD_DEMO ?= true
 TF_DIR := terraform
@@ -114,8 +113,6 @@ test-pipeline: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_functions.py' -v
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_edge_bridge.py' -v
 
-test-phase2: test-pipeline
-
 test-security: deps
 	pixi run --locked python -m unittest discover -s tests/functional -p 'test_security.py' -v
 
@@ -133,9 +130,6 @@ setup-customers: deps
 
 sync-tokens: deps
 	TB_BASE_URL=$${TB_BASE_URL:-http://localhost:$${TB_HTTP_PORT:-9090}} pixi run --locked python scripts/sync_device_tokens.py --devices "$(SIMULATOR_DEVICES)"
-
-backup:
-	./scripts/backup cloud
 
 backup-local:
 	./scripts/backup local
@@ -213,15 +207,6 @@ apply: configure-access
 deploy: apply
 	./scripts/deploy
 
-deploy-vm: apply
-	./scripts/deploy
-
-sync:
-	./scripts/deploy
-
-rebuild:
-	FORCE_RECREATE=true ./scripts/deploy
-
 gvm-up:
 	@bash -c 'set -euo pipefail; source ./scripts/gcp_env.sh; resolve_gcp_env; \
 		gcloud compute instances start "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE"'
@@ -244,32 +229,7 @@ gvm-logs:
 		gcloud compute ssh "$$VM_NAME" --project="$$PROJECT_ID" --zone="$$ZONE" --tunnel-through-iap --quiet \
 			--command="sudo docker ps -a && if sudo docker ps -a --format '\''{{.Names}}'\'' | grep -q nginx; then echo '\''=== NGINX ==='\'' && sudo docker compose -f /opt/sda-mini-project/compose.yaml -f /opt/sda-mini-project/compose.cloud.yaml logs --tail=30 nginx; fi && echo '\''=== THINGSBOARD ==='\'' && sudo docker compose -f /opt/sda-mini-project/compose.yaml logs --tail=30 thingsboard"'
 
-# Ordered presentation evidence targets (run 'make demo-guide' for instructions).
-demo-guide:
-	./scripts/demo guide
-
-demo-01-tests:
-	./scripts/demo 01-tests
-
-demo-02-cloud-status:
-	./scripts/demo 02-cloud-status
-
-demo-03-security:
-	./scripts/demo 03-security
-
-demo-04-pipeline: deps
-	./scripts/demo 04-pipeline
-
-demo-05-alarm: deps
-	./scripts/demo 05-alarm
-
-demo-06-recovery:
-	./scripts/demo 06-recovery
-
-demo-07-finops:
-	./scripts/demo 07-finops
-
-# Phase 5 (V2) isolated GKE, Kubernetes microservices, and Edge Client VM #2 targets.
+# Kubernetes V2: GKE microservices, Hybrid LB, and Edge Client VM #2 targets.
 v2-tf-init:
 	pixi run --locked terraform -chdir=$(TF_V2_DIR) init
 

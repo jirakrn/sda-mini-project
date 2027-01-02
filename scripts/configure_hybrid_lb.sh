@@ -51,7 +51,17 @@ case "${action}" in
             echo "kubectl is required to resolve GKE tb-router-lb external IP." >&2
             exit 1
         fi
-        LB_IP="${GKE_LB_IP:-$(kubectl -n thingsboard get svc tb-router-lb -o jsonpath='{.status.loadBalancer.ingress[0].ip}')}"
+        LB_IP="${GKE_LB_IP:-}"
+        if [[ -z "${LB_IP}" ]]; then
+            for _ in $(seq 1 36); do
+                LB_IP="$(kubectl -n thingsboard get svc tb-router-lb -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
+                if [[ -n "${LB_IP}" ]]; then
+                    break
+                fi
+                echo "Waiting for tb-router-lb external IP..."
+                sleep 5
+            done
+        fi
         if [[ -z "${LB_IP}" || ! "${LB_IP}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid or missing GKE LoadBalancer IP: '${LB_IP}'. Deploy GKE first with 'make k8s-deploy'." >&2
             exit 1

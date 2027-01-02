@@ -68,7 +68,24 @@ case "${action}" in
         kubectl apply -f "${K8S_DIR}/05-hpa.yaml"
         kubectl apply -f "${K8S_DIR}/06-ingress-lb.yaml"
 
-        echo "=== 6. Cluster status ==="
+        echo "=== 6. Waiting for tb-router rollout and LoadBalancer external IP ==="
+        kubectl -n "${NAMESPACE}" rollout status deployment/tb-router --timeout=300s
+        lb_ip=""
+        for _ in $(seq 1 36); do
+            lb_ip="$(kubectl -n "${NAMESPACE}" get svc tb-router-lb -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
+            if [[ -n "${lb_ip}" ]]; then
+                echo "tb-router-lb external IP ready: ${lb_ip}"
+                break
+            fi
+            sleep 5
+        done
+        if [[ -z "${lb_ip}" ]]; then
+            echo "Timed out waiting for tb-router-lb external IP." >&2
+            kubectl -n "${NAMESPACE}" get pods,hpa,svc
+            exit 1
+        fi
+
+        echo "=== 7. Cluster status ==="
         kubectl -n "${NAMESPACE}" get pods,hpa,svc
         ;;
     status)
