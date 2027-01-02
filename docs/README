@@ -7,6 +7,7 @@ Files:
 
     ARCHITECTURE.md          system design and data flow (V1 live)
     DEPLOYMENT.md            deployment plan in phases
+    DEMO_RUNBOOK.md          live demo, load test, HA failover, and GCP monitoring guide
     IMPLEMENTATION_PLAN.md   implementation tasks and acceptance checks
     PHASE5_SCALING_PLAN.md   V2 plan: dual clients, K8s HPA, and multi-layer LB
     RUBRIC.md                course criteria and evidence checklist
