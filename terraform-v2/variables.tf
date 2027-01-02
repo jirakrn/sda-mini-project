@@ -112,3 +112,9 @@ variable "gke_lb_ip" {
   type        = string
   default     = ""
 }
+
+variable "alert_notification_email" {
+  description = "Optional email address for Google Cloud Monitoring alert notifications (set in local terraform.tfvars; do not commit personal emails)."
+  type        = string
+  default     = ""
+}

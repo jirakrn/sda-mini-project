@@ -12,3 +12,6 @@ gke_use_spot      = true
 
 client_vm_machine_type = "e2-small"
 git_branch             = "main"
+
+# Optional: set your email in local terraform.tfvars to receive Cloud Monitoring alerts.
+# alert_notification_email = "ops@example.com"

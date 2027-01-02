@@ -19,7 +19,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "1. IoT Traffic In — Pub/Sub Messages/sec"
+            title = "1. ปริมาณข้อความ IoT เข้า Pub/Sub (msg/s) — รับข้อมูลจาก 2 Clients"
             xyChart = {
               dataSets = [
                 {
@@ -64,7 +64,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "2. Server Throughput — HTTP Requests/sec to GKE"
+            title = "2. อัตราคำขอ HTTP เข้า GKE (req/s) — 2xx สำเร็จ vs 4xx/5xx ผิดพลาด"
             xyChart = {
               dataSets = [
                 {
@@ -111,7 +111,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 5
           widget = {
-            title = "3. Scale Layer 1 — Cloud Function Instances (0 -> 10)"
+            title = "3. Scale ชั้น 1: Cloud Run (0->10) — ขยายตัว Serverless ตามโหลด"
             xyChart = {
               dataSets = [
                 {
@@ -156,7 +156,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 5
           widget = {
-            title = "4. Scale Layer 2 (HPA) — Active K8s Pod Count (2 -> 6)"
+            title = "4. Scale ชั้น 2: K8s HPA (2->6 Pods) — จำนวน Pod ที่ขยายเพิ่มจริง"
             xyChart = {
               dataSets = [
                 {
@@ -231,7 +231,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "5. HPA Trigger — Pod CPU Ratio (0.6 = 60% Scale-Up)"
+            title = "5. เกณฑ์ทริกเกอร์ HPA (เส้นแดง 0.6 = CPU 60%) — ทะลุเมื่อไรขยาย Pod ทันที"
             xyChart = {
               dataSets = [
                 {
@@ -310,7 +310,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "6. Scale Layer 3 — GKE Worker Nodes CPU % (1 -> 3 Nodes)"
+            title = "6. Scale ชั้น 3: CPU โหนด GKE (1->3 เครื่อง) — Cluster Autoscaler"
             xyChart = {
               dataSets = [
                 {
@@ -343,7 +343,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "7. Server Latency — Ingestion Response Time (p50 & p95 ms)"
+            title = "7. ความหน่วงการตอบกลับ (Latency p50 & p95 ms) — วัดความเร็วเซิร์ฟเวอร์"
             xyChart = {
               dataSets = [
                 {
@@ -388,7 +388,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "8. Queue Backlog — Pub/Sub Undelivered Messages"
+            title = "8. คิวข้อความค้างใน Pub/Sub (Backlog) — ตรวจคอขวด (ลดกลับ 0 เมื่อระบายหมด)"
             xyChart = {
               dataSets = [
                 {
@@ -421,7 +421,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "9. Individual Pod CPU (vCPU — Shows Pod Names on Self-Heal)"
+            title = "9. CPU ราย Pod (vCPU) — ดูชื่อ Pod เปลี่ยนตัวใหม่ตอน Self-Healing"
             xyChart = {
               dataSets = [
                 {
@@ -452,7 +452,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "10. Individual Pod Network In (Bytes/sec)"
+            title = "10. ปริมาณทราฟฟิกเครือข่ายเข้าแต่ละ Pod (Bytes/sec)"
             xyChart = {
               dataSets = [
                 {
@@ -485,7 +485,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "11. Individual Pod RAM Usage (Bytes)"
+            title = "11. การใช้หน่วยความจำ RAM ราย Pod (Bytes) — ตรวจอาการหน่วยความจำเต็ม"
             xyChart = {
               dataSets = [
                 {
@@ -516,7 +516,7 @@ resource "google_monitoring_dashboard" "sda_v2" {
           width  = 6
           height = 4
           widget = {
-            title = "12. Edge Client VM #2 (sda-iot-client-vm) CPU %"
+            title = "12. CPU เครื่องยิงโหลดที่ 2 (sda-iot-client-vm) — ยืนยันการยิงโหลดบน Cloud"
             xyChart = {
               dataSets = [
                 {
@@ -538,6 +538,30 @@ resource "google_monitoring_dashboard" "sda_v2" {
                 label = "CPU Utilization"
                 scale = "LINEAR"
               }
+            }
+          }
+        },
+
+        # ---------------- ROW 25: THAI READING GUIDE ----------------
+        {
+          xPos   = 0
+          yPos   = 25
+          width  = 12
+          height = 5
+          widget = {
+            title = "คู่มือวิธีอ่านกราฟและหน้าที่ของแต่ละแผง (SDA Hybrid IoT Platform V2)"
+            text = {
+              format  = "MARKDOWN"
+              content = <<-EOT
+                ### วิธีอ่านกราฟทั้ง 12 แผงระหว่าง Demo / Load Test
+                - **กราฟ 1–2 (ทราฟฟิกและ Throughput):** กราฟ 1 ดูจำนวนข้อความ IoT เข้า Pub/Sub (`~220 msg/s`) | กราฟ 2 ดูคำขอ `HTTP 2xx OK` ที่ยิงเข้า GKE จริง (`~175 req/s`)
+                - **กราฟ 3 (Auto-Scale ชั้น 1 — Cloud Run):** แท่งสีฟ้า = instance ที่ทำงานจริง (`0 -> 10`) | แท่งเขียว = Warm Standby | หดกลับเป็น `0` อัตโนมัติเมื่อหยุดยิง
+                - **กราฟ 4–5 (Auto-Scale ชั้น 2 — Kubernetes HPA):** เมื่อเส้น CPU ของ `tb-http-transport` ในกราฟ 5 **ทะลุเส้นประแดง 0.6 (60%)** -> กราฟ 4 จะเด้งเพิ่มจำนวน Pod (`2 -> 6`) ทันที
+                - **กราฟ 6 (Auto-Scale ชั้น 3 — GKE Nodes):** แสดงเส้น CPU % ของ Worker Node ทั้ง 3 เครื่อง (`e2-standard-2`) ที่ Cluster Autoscaler ขยายมารับโหลดร่วมกัน
+                - **กราฟ 7–8 (Latency & Queue Backlog):** กราฟ 7 วัดความเร็วตอบกลับ p50/p95 (ms) | กราฟ 8 ดูคิวค้างใน Pub/Sub (ช่วยกันข้อมูลหายช่วงโหลดพุ่ง และลดกลับ `0` เมื่อระบายเสร็จ)
+                - **กราฟ 9–11 (Pod รายตัว — CPU / Network / RAM):** แสดงชื่อ Pod จริง (`kafka-0`, `postgres-0`, `tb-http-transport-...`) ใช้โชว์ตอนลบ Pod (Self-Healing) จะเห็นเส้นชื่อเดิมดับและชื่อใหม่ขึ้นแทนทันที
+                - **กราฟ 12 (Edge Client VM #2):** ยืนยันว่าเครื่อง `sda-iot-client-vm` บน GCP กำลังช่วยยิงโหลดคู่กับ Laptop จริง
+              EOT
             }
           }
         }
@@ -584,15 +608,30 @@ resource "google_monitoring_uptime_check_config" "gke_lb_health" {
   depends_on = [google_project_service.v2_apis]
 }
 
+# Optional email notification channel for all Cloud Monitoring alert policies.
+resource "google_monitoring_notification_channel" "email" {
+  count = var.alert_notification_email != "" ? 1 : 0
+
+  project      = var.project_id
+  display_name = "SDA Operations Email Alerts"
+  type         = "email"
+  labels = {
+    email_address = var.alert_notification_email
+  }
+
+  depends_on = [google_project_service.v2_apis]
+}
+
 # Alert Policy 1: GKE LoadBalancer Uptime Check Failure.
 resource "google_monitoring_alert_policy" "gke_lb_uptime" {
   count = var.gke_lb_ip != "" ? 1 : 0
 
-  project      = var.project_id
-  display_name = "SDA Alert — GKE LoadBalancer Health Check Failed"
-  combiner     = "OR"
-  enabled      = true
-  user_labels  = local.common_labels
+  project               = var.project_id
+  display_name          = "SDA Alert — GKE LoadBalancer Health Check Failed"
+  combiner              = "OR"
+  enabled               = true
+  user_labels           = local.common_labels
+  notification_channels = var.alert_notification_email != "" ? [google_monitoring_notification_channel.email[0].id] : []
 
   conditions {
     display_name = "GKE LoadBalancer /healthz failed"
@@ -610,7 +649,7 @@ resource "google_monitoring_alert_policy" "gke_lb_uptime" {
   }
 
   documentation {
-    content   = "The GKE tb-router-lb /healthz endpoint failed global uptime checks for 2 minutes. Inspect 'kubectl -n thingsboard get pods,svc'."
+    content   = "แจ้งเตือน: GKE LoadBalancer (/healthz) ไม่ตอบสนองเกิน 2 นาที — ตรวจสอบด้วยคำสั่ง 'kubectl -n thingsboard get pods,svc' และเช็ก Failover ไปยังโหนดสำรอง (The GKE tb-router-lb /healthz endpoint failed global uptime checks for 2 minutes.)"
     mime_type = "text/markdown"
   }
 
@@ -619,11 +658,12 @@ resource "google_monitoring_alert_policy" "gke_lb_uptime" {
 
 # Alert Policy 2: High GKE Worker Node CPU Utilization (> 70%).
 resource "google_monitoring_alert_policy" "gke_node_high_cpu" {
-  project      = var.project_id
-  display_name = "SDA Alert — GKE Worker Node CPU > 70%"
-  combiner     = "OR"
-  enabled      = true
-  user_labels  = local.common_labels
+  project               = var.project_id
+  display_name          = "SDA Alert — GKE Worker Node CPU > 70%"
+  combiner              = "OR"
+  enabled               = true
+  user_labels           = local.common_labels
+  notification_channels = var.alert_notification_email != "" ? [google_monitoring_notification_channel.email[0].id] : []
 
   conditions {
     display_name = "GKE worker node CPU utilization exceeds 70%"
@@ -640,7 +680,7 @@ resource "google_monitoring_alert_policy" "gke_node_high_cpu" {
   }
 
   documentation {
-    content   = "A GKE worker node exceeded 70% CPU for 2 minutes. Verify HPA pod scaling and Cluster Autoscaler status."
+    content   = "แจ้งเตือน: GKE Worker Node มีการใช้ CPU เกิน 70% ต่อเนื่อง 2 นาที — ตรวจสอบการขยายตัวของ HPA และ Cluster Autoscaler (A GKE worker node exceeded 70% CPU for 2 minutes.)"
     mime_type = "text/markdown"
   }
 
@@ -649,11 +689,12 @@ resource "google_monitoring_alert_policy" "gke_node_high_cpu" {
 
 # Alert Policy 3: Cloud Pub/Sub Telemetry Backlog (> 500 unacked messages).
 resource "google_monitoring_alert_policy" "pubsub_backlog" {
-  project      = var.project_id
-  display_name = "SDA Alert — Pub/Sub Telemetry Backlog > 500"
-  combiner     = "OR"
-  enabled      = true
-  user_labels  = local.common_labels
+  project               = var.project_id
+  display_name          = "SDA Alert — Pub/Sub Telemetry Backlog > 500"
+  combiner              = "OR"
+  enabled               = true
+  user_labels           = local.common_labels
+  notification_channels = var.alert_notification_email != "" ? [google_monitoring_notification_channel.email[0].id] : []
 
   conditions {
     display_name = "Undelivered telemetry messages exceed 500"
@@ -670,7 +711,7 @@ resource "google_monitoring_alert_policy" "pubsub_backlog" {
   }
 
   documentation {
-    content   = "Cloud Pub/Sub has more than 500 undelivered telemetry messages. Check Cloud Function Gen 2 logs and ThingsBoard ingestion throughput."
+    content   = "แจ้งเตือน: คิวข้อความใน Cloud Pub/Sub ค้างเกิน 500 ข้อความต่อเนื่อง 2 นาที — ตรวจสอบ Cloud Run logs และอัตราการรับข้อมูลของ ThingsBoard (Cloud Pub/Sub has more than 500 undelivered telemetry messages.)"
     mime_type = "text/markdown"
   }
 

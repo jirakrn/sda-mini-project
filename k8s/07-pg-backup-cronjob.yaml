@@ -1,0 +1,86 @@
+# Scheduled daily PostgreSQL backup CronJob for ThingsBoard on GKE.
+# Runs at 19:00 UTC (02:00 ICT) daily, compresses with gzip, validates with
+# gzip -t, and uploads to the private GCS backup bucket via Workload Identity.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pg-backup-sa
+  namespace: thingsboard
+  annotations:
+    iam.gke.io/gcp-service-account: sda-iot-v2-gke-node@sda-iot-240-229-042-098-135.iam.gserviceaccount.com
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-backup-daily
+  namespace: thingsboard
+  labels:
+    app: pg-backup-daily
+spec:
+  schedule: "0 19 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: pg-backup-daily
+        spec:
+          serviceAccountName: pg-backup-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: pg-backup
+              image: postgres:16-alpine
+              env:
+                - name: PGHOST
+                  value: "postgres"
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: "postgres"
+                - name: PGDATABASE
+                  value: "thingsboard"
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: tb-db-secret
+                      key: password
+                - name: GCS_BUCKET
+                  value: "sda-iot-240-229-042-098-135-sda-iot-v2-backups"
+              command:
+                - /bin/sh
+                - -euo
+                - pipefail
+                - -c
+                - |
+                  apk add --no-cache curl >/dev/null
+                  TS="$(date -u +%Y%m%dT%H%M%SZ)"
+                  FILE="thingsboard-gke-cron-${TS}.sql.gz"
+                  DUMP="/tmp/${FILE}"
+                  umask 077
+                  echo "Dumping PostgreSQL to ${DUMP}..."
+                  pg_dump -U "${PGUSER}" -d "${PGDATABASE}" | gzip -c > "${DUMP}"
+                  gzip -t "${DUMP}"
+                  echo "Fetching Workload Identity access token..."
+                  TOKEN="$(curl -fsS -H 'Metadata-Flavor: Google' \
+                    'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token' \
+                    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+                  test -n "${TOKEN}"
+                  echo "Uploading ${FILE} to gs://${GCS_BUCKET}/${FILE}..."
+                  curl -fsS -X POST \
+                    -H "Authorization: Bearer ${TOKEN}" \
+                    -H "Content-Type: application/gzip" \
+                    --data-binary "@${DUMP}" \
+                    "https://storage.googleapis.com/upload/storage/v1/b/${GCS_BUCKET}/o?uploadType=media&name=${FILE}" >/dev/null
+                  rm -f "${DUMP}"
+                  echo "Backup uploaded successfully: gs://${GCS_BUCKET}/${FILE}"
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "512Mi"

@@ -287,3 +287,55 @@ resource "google_storage_bucket" "v2_backups" {
 
   depends_on = [google_project_service.v2_apis]
 }
+
+# Allow the GKE backup CronJob (via Workload Identity) to upload dumps to v2_backups only.
+resource "google_storage_bucket_iam_member" "gke_backup_writer" {
+  bucket = google_storage_bucket.v2_backups.name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.gke_node.email}"
+}
+
+resource "google_service_account_iam_member" "pg_backup_workload_identity" {
+  service_account_id = google_service_account.gke_node.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "serviceAccount:${var.project_id}.svc.id.goog[thingsboard/pg-backup-sa]"
+
+  depends_on = [google_container_cluster.primary]
+}
+
+# ==============================================================================
+# 4. SCHEDULED DAILY DISK SNAPSHOT POLICY (V2 CLIENT VM, 3-DAY RETENTION)
+# ==============================================================================
+
+resource "google_compute_resource_policy" "v2_snapshot_schedule" {
+  name   = "${var.name_prefix}-v2-daily-snapshot"
+  region = var.region
+
+  snapshot_schedule_policy {
+    schedule {
+      daily_schedule {
+        days_in_cycle = 1
+        start_time    = "04:00"
+      }
+    }
+
+    retention_policy {
+      max_retention_days    = 3
+      on_source_disk_delete = "APPLY_RETENTION_POLICY"
+    }
+
+    snapshot_properties {
+      storage_locations = [var.region]
+      labels            = local.common_labels
+      guest_flush       = false
+    }
+  }
+
+  depends_on = [google_project_service.v2_apis]
+}
+
+resource "google_compute_disk_resource_policy_attachment" "client_vm_boot_disk" {
+  name = google_compute_resource_policy.v2_snapshot_schedule.name
+  disk = google_compute_instance.client_vm.name
+  zone = google_compute_instance.client_vm.zone
+}

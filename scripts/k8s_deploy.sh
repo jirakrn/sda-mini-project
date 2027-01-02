@@ -67,6 +67,7 @@ case "${action}" in
         kubectl apply -f "${K8S_DIR}/04-tb-microservices.yaml"
         kubectl apply -f "${K8S_DIR}/05-hpa.yaml"
         kubectl apply -f "${K8S_DIR}/06-ingress-lb.yaml"
+        kubectl apply -f "${K8S_DIR}/07-pg-backup-cronjob.yaml"
 
         echo "=== 6. Waiting for tb-router rollout and LoadBalancer external IP ==="
         kubectl -n "${NAMESPACE}" rollout status deployment/tb-router --timeout=300s
@@ -92,6 +93,7 @@ case "${action}" in
         kubectl -n "${NAMESPACE}" get pods,hpa,svc
         ;;
     destroy)
+        kubectl delete -f "${K8S_DIR}/07-pg-backup-cronjob.yaml" --ignore-not-found
         kubectl delete -f "${K8S_DIR}/06-ingress-lb.yaml" --ignore-not-found
         kubectl delete -f "${K8S_DIR}/05-hpa.yaml" --ignore-not-found
         kubectl delete -f "${K8S_DIR}/04-tb-microservices.yaml" --ignore-not-found

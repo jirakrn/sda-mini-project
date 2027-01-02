@@ -44,3 +44,13 @@ output "v2_backup_bucket" {
   description = "Private Cloud Storage bucket storing GKE PostgreSQL backups."
   value       = google_storage_bucket.v2_backups.name
 }
+
+output "v2_snapshot_schedule" {
+  description = "Daily GCE disk snapshot schedule attached to Client VM #2."
+  value       = google_compute_resource_policy.v2_snapshot_schedule.name
+}
+
+output "alert_notification_channel" {
+  description = "Cloud Monitoring email notification channel ID (empty if alert_notification_email is unset)."
+  value       = var.alert_notification_email != "" ? google_monitoring_notification_channel.email[0].id : ""
+}
